@@ -1,5 +1,6 @@
 import { api } from './client'
 import type {
+  EuropeOverview,
   AuthResponse,
   CreateSeasonRequest,
   Career,
@@ -87,6 +88,13 @@ export const competitionApi = {
         includeUserMatch ? '?includeUserMatch=true' : ''
       }`,
     ),
+}
+
+/** The in-season European competitions. They are played by the season's own simulate call. */
+export const europeApi = {
+  overview: (seasonId: string) => api.get<EuropeOverview[]>(`/seasons/${seasonId}/europe`),
+  /** The manager's matches in the coming week, every competition, in the order they are played. */
+  myWeek: (seasonId: string) => api.get<Match[]>(`/seasons/${seasonId}/europe/my-week`),
 }
 
 export const cupApi = {

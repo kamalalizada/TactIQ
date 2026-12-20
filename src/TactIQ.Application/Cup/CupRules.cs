@@ -147,6 +147,41 @@ public static class CupRules
     }
 
     /// <summary>
+    /// Takes penalties in every tie of a finished round that is level on
+    /// aggregate and has no shoot-out yet. The kicks belong to the deciding leg.
+    /// The legs' teams and players must be loaded.
+    /// </summary>
+    public static void SettleLevelTies(IEnumerable<Match> roundMatches, Random random)
+    {
+        foreach (var tie in roundMatches.Where(m => m.TieId is not null).GroupBy(m => m.TieId!.Value))
+        {
+            var legs = tie.ToList();
+            var decider = legs.OrderByDescending(m => m.Leg ?? 1).First();
+
+            if (decider.WentToPenalties)
+                continue;
+
+            var firstLeg = legs.OrderBy(m => m.Leg ?? 1).First();
+            var home = 0;
+            var away = 0;
+
+            foreach (var leg in legs)
+            {
+                var sameWay = leg.HomeTeamId == firstLeg.HomeTeamId;
+                home += sameWay ? leg.HomeGoals : leg.AwayGoals;
+                away += sameWay ? leg.AwayGoals : leg.HomeGoals;
+            }
+
+            if (home != away)
+                continue;
+
+            var (homePens, awayPens) = TakePenalties(decider.HomeTeam, decider.AwayTeam, random);
+            decider.HomePenalties = homePens;
+            decider.AwayPenalties = awayPens;
+        }
+    }
+
+    /// <summary>
     /// Plays a shoot-out. Five kicks each, then sudden death; the better takers
     /// and a sharper keeper tilt it without ever making it certain.
     /// </summary>

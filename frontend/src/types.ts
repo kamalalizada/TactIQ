@@ -68,26 +68,45 @@ export type MatchEventType = (typeof MatchEventType)[keyof typeof MatchEventType
 export const LiveMatchStatus = { Running: 0, Paused: 1, Finished: 2 } as const
 export type LiveMatchStatus = (typeof LiveMatchStatus)[keyof typeof LiveMatchStatus]
 
+/** Mirrors Domain/Enums/CupRound.cs. Stored as numbers: new rounds go at the end. */
 export const CupRound = {
   GroupStage: 0,
   RoundOf16: 1,
   QuarterFinal: 2,
   SemiFinal: 3,
   Final: 4,
+  LeaguePhase: 5,
+  KnockoutPlayoff: 6,
 } as const
 export type CupRound = (typeof CupRound)[keyof typeof CupRound]
 
 export const CUP_ROUND_LABELS: Record<CupRound, string> = {
-  0: 'Group Stage',
-  1: 'Round of 16',
-  2: 'Quarterfinals',
-  3: 'Semifinals',
+  0: 'Qrup mərhələsi',
+  1: '1/8 final',
+  2: '1/4 final',
+  3: '1/2 final',
   4: 'Final',
+  5: 'Liqa mərhələsi',
+  6: 'Pley-off',
 }
 
-/** A season now holds several competitions rather than being one table. */
-export const CompetitionKind = { League: 0, ChampionsLeague: 1, DomesticCup: 2 } as const
+/** A season now holds several competitions rather than being one table. Mirrors Domain/Enums/CompetitionKind.cs. */
+export const CompetitionKind = {
+  League: 0,
+  ChampionsLeague: 1,
+  DomesticCup: 2,
+  EuropaLeague: 3,
+  ConferenceLeague: 4,
+} as const
 export type CompetitionKind = (typeof CompetitionKind)[keyof typeof CompetitionKind]
+
+export const COMPETITION_LABELS: Record<CompetitionKind, string> = {
+  0: 'Liqa',
+  1: 'Çempionlar Liqası',
+  2: 'Ölkə kuboku',
+  3: 'Avropa Liqası',
+  4: 'Konfrans Liqası',
+}
 
 export interface AuthResponse {
   token: string
@@ -208,6 +227,8 @@ export interface Match {
   isPlayed: boolean
   isUserMatch: boolean
   events: MatchEvent[]
+  /** Day of the season week: European nights are 2–4, the league round is 6. */
+  day: number
 }
 
 export interface StandingsRow {
@@ -614,4 +635,36 @@ export interface PlayerHit {
 export interface SearchResult {
   teams: TeamHit[]
   players: PlayerHit[]
+}
+
+export interface EuropeTableRow {
+  rank: number
+  teamId: string
+  teamName: string
+  logoUrl: string | null
+  country: string
+  played: number
+  won: number
+  drawn: number
+  lost: number
+  goalsFor: number
+  goalsAgainst: number
+  points: number
+  eliminated: boolean
+}
+
+/** One European competition: its league-phase table and every match it has drawn. */
+export interface EuropeOverview {
+  competitionId: string
+  kind: CompetitionKind
+  name: string
+  currentRound: CupRound | null
+  winnerTeamId: string | null
+  winnerName: string | null
+  /** Places 1..directPlaces go straight into the bracket. */
+  directPlaces: number
+  /** Places up to this one play the knockout play-off; below it a club is out. */
+  lastPlayoffPlace: number
+  table: EuropeTableRow[]
+  matches: Match[]
 }

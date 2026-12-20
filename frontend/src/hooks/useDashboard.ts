@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
-import { careerApi, competitionApi, cupApi, seasonApi, transferApi } from '@/api/endpoints'
+import { careerApi, competitionApi, cupApi, europeApi, seasonApi, transferApi } from '@/api/endpoints'
 import { CompetitionKind, GameMode, type Match, type SeasonRollover } from '@/types'
 
 export function useDashboard() {
@@ -29,6 +29,14 @@ export function useDashboard() {
   const cup = useQuery({
     queryKey: ['cup', seasonId],
     queryFn: () => cupApi.bracket(seasonId),
+  })
+
+  // The manager's matches in the coming week, in day order: a European night
+  // comes before the weekend's league round, and is played first.
+  const myWeek = useQuery({
+    queryKey: ['my-week', seasonId],
+    queryFn: () => europeApi.myWeek(seasonId),
+    retry: false,
   })
 
   // Only a managed club has a market to shop in, so these are allowed to fail
@@ -118,6 +126,8 @@ export function useDashboard() {
       queryClient.invalidateQueries({ queryKey: ['season', seasonId] })
       queryClient.invalidateQueries({ queryKey: ['standings'] })
       queryClient.invalidateQueries({ queryKey: ['fixtures'] })
+      queryClient.invalidateQueries({ queryKey: ['my-week'] })
+      queryClient.invalidateQueries({ queryKey: ['europe'] })
       queryClient.invalidateQueries({ queryKey: ['statistics', seasonId] })
       queryClient.invalidateQueries({ queryKey: ['cup', seasonId] })
 
@@ -129,7 +139,9 @@ export function useDashboard() {
   const data = season.data
   const isManager = data?.gameMode === GameMode.ManagerMode
   const userTeam = teams.data?.find((team) => team.id === data?.userTeamId)
-  const pendingUserMatch = fixtures.data?.find((match) => match.isUserMatch && !match.isPlayed)
+  const pendingUserMatch =
+    myWeek.data?.find((match) => !match.isPlayed) ??
+    fixtures.data?.find((match) => match.isUserMatch && !match.isPlayed)
   const champion = standings.data?.[0]
   const cupRunning = cup.data?.started && !cup.data.finished
   const userStandingsRow = standings.data?.find((row) => row.teamId === data?.userTeamId)

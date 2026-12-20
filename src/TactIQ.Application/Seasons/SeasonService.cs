@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TactIQ.Application.Abstractions;
+using TactIQ.Application.Europe;
 using TactIQ.Application.Scheduling;
 using TactIQ.Application.Seeding;
 using TactIQ.Application.Simulation;
@@ -27,7 +28,15 @@ public class SeasonService(
         ("Spain", "LaLiga"),
         ("Turkey", "Super Lig"),
         ("Italy", "Serie A"),
-        ("Germany", "Bundesliga")
+        ("Germany", "Bundesliga"),
+        ("France", "Ligue 1"),
+        ("Netherlands", "Eredivisie"),
+        ("Portugal", "Liga Portugal"),
+        ("Belgium", "Pro League"),
+        ("Scotland", "Scottish Premiership"),
+        ("Austria", "Austrian Bundesliga"),
+        ("Switzerland", "Swiss Super League"),
+        ("Denmark", "Danish Superliga")
     ];
 
     public async Task<SeasonSummaryDto> CreateAsync(string userId, CreateSeasonRequest request, CancellationToken ct = default)
@@ -79,6 +88,14 @@ public class SeasonService(
 
             season.Competitions.Add(competition);
         }
+
+        // Europe is drawn from the strongest clubs: a new save has no table
+        // to go on yet.
+        season.Competitions.AddRange(EuropeService.CreateCompetitions(
+            season.Id,
+            EuropeService.RankByStrength(season.Teams),
+            EuropeService.Describe(season.Teams),
+            Random.Shared));
 
         if (request.GameMode == GameMode.ManagerMode)
         {
@@ -296,8 +313,13 @@ public class SeasonService(
         if (competition.IsFinished)
             throw new InvalidOperationException("This league has already finished.");
 
+        // With Europe in the week, one league cannot move on by itself: its
+        // clubs' midweek matches belong to the same week.
+        if (await Europe.HasNewFormatAsync(competition.SeasonId, ct))
+            throw new InvalidOperationException("Bu mövsümdə həftə bütün liqalar üçün birlikdə oynanılır.");
+
         var userTeamId = await UserTeamIdAsync(competition.SeasonId, ct);
-        var result = await PlayWeekAsync(competition, userTeamId, includeUserMatch, ct);
+        var result = await PlayWeekAsync(competition, userTeamId, includeUserMatch, dailyRecovery: false, ct);
 
         await PayIfFinishedAsync(competition, ct);
         await db.SaveChangesAsync(ct);
@@ -321,9 +343,24 @@ public class SeasonService(
             .ToListAsync(ct);
 
         var results = new List<SimulateWeekResult>();
+        var week = season.CurrentWeek + 1;
+
+        // Condition comes back by the day: everyone rests between the
+        // week's playing days, whether or not they played on them.
+        var everyone = await db.Players
+            .Where(p => db.Teams.Any(t => t.Id == p.TeamId && t.SeasonId == seasonId))
+            .ToListAsync(ct);
+
+        foreach (var day in SeasonCalendar.EuropeDays)
+        {
+            SquadAftermath.RecoverDays(everyone, SeasonCalendar.RestDaysBefore(day));
+            results.AddRange(await Europe.PlayDayAsync(season, week, day, includeUserMatch, ct));
+        }
+
+        SquadAftermath.RecoverDays(everyone, SeasonCalendar.RestDaysBefore(SeasonCalendar.LeagueDay));
 
         foreach (var competition in leagues.Where(c => !c.IsFinished))
-            results.Add(await PlayWeekAsync(competition, season.UserTeamId, includeUserMatch, ct));
+            results.Add(await PlayWeekAsync(competition, season.UserTeamId, includeUserMatch, dailyRecovery: true, ct));
 
         foreach (var competition in leagues)
             await PayIfFinishedAsync(competition, ct);
@@ -480,6 +517,7 @@ public class SeasonService(
         Competition competition,
         Guid? userTeamId,
         bool includeUserMatch,
+        bool dailyRecovery,
         CancellationToken ct)
     {
         var week = competition.CurrentWeek;
@@ -515,7 +553,7 @@ public class SeasonService(
         if (weekComplete)
         {
             competition.CurrentWeek = week + 1;
-            await RecoverSquadsAsync(competition, ct);
+            await RecoverSquadsAsync(competition, dailyRecovery, ct);
         }
 
         return new SimulateWeekResult(
@@ -536,15 +574,24 @@ public class SeasonService(
     /// injury three times over. A four-match knock was gone before the manager
     /// saw it.
     /// </summary>
-    private async Task RecoverSquadsAsync(Competition competition, CancellationToken ct)
+    /// <param name="dailyRecovery">
+    /// Whether condition has already come back day by day this week, in which
+    /// case only bans and knocks tick down here.
+    /// </param>
+    private async Task RecoverSquadsAsync(Competition competition, bool dailyRecovery, CancellationToken ct)
     {
         var squads = await db.Players
             .Where(p => db.CompetitionEntries
                 .Any(e => e.CompetitionId == competition.Id && e.TeamId == p.TeamId))
             .ToListAsync(ct);
 
-        SquadAftermath.RecoverWeek(squads);
+        if (dailyRecovery)
+            SquadAftermath.TickWeek(squads);
+        else
+            SquadAftermath.RecoverWeek(squads);
     }
+
+    private EuropeService Europe => new(db, matchEngine, standingsCalculator);
 
     private static bool IsUserMatch(Match match, Guid? userTeamId) =>
         userTeamId is not null && (match.HomeTeamId == userTeamId || match.AwayTeamId == userTeamId);

@@ -18,7 +18,8 @@ const ITEMS: Item[] = [
   { label: 'Heyət', icon: '☰', to: (id) => `/seasons/${id}/squad`, needsSeason: true },
   { label: 'Transfer', icon: '⇄', to: (id) => `/seasons/${id}/transfers`, needsSeason: true },
   { label: 'Statistika', icon: '◫', to: (id) => `/seasons/${id}/statistics`, needsSeason: true },
-  { label: 'Kubok', icon: '♛', to: (id) => `/seasons/${id}/cup`, needsSeason: true },
+  // Older saves see their post-season cup here; the page falls back to it.
+  { label: 'Avropa', icon: '♛', to: (id) => `/seasons/${id}/europe`, needsSeason: true },
   { label: 'Karyera', icon: '✦', to: (id) => `/seasons/${id}/career`, needsSeason: true },
 ]
 

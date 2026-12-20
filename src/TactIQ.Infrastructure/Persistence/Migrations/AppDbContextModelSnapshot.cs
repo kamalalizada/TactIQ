@@ -244,6 +244,9 @@ namespace TactIQ.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CompetitionId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Day")
+                        .HasColumnType("integer");
+
                     b.Property<string>("GroupName")
                         .HasMaxLength(4)
                         .HasColumnType("character varying(4)");

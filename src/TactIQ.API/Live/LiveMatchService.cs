@@ -52,6 +52,19 @@ public class LiveMatchService(
         if (match.IsPlayed)
             throw new InvalidOperationException("This match has already been played.");
 
+        // A week is played in day order: a club's European night comes before
+        // its weekend league match, so the later one waits for the earlier.
+        var earlierMatchWaiting = await db.Matches.AnyAsync(m =>
+            m.Id != match.Id
+            && !m.IsPlayed
+            && m.Competition.SeasonId == season.Id
+            && m.WeekNumber == match.WeekNumber
+            && m.Day < match.Day
+            && (m.HomeTeamId == userTeamId || m.AwayTeamId == userTeamId), ct);
+
+        if (earlierMatchWaiting)
+            throw new InvalidOperationException("Əvvəlcə bu həftənin daha erkən matçını oynayın.");
+
         var session = new LiveMatchSession(
             match, userTeamId, request.Style, request.Formation, request.SpeedMultiplier, matchEngine);
 

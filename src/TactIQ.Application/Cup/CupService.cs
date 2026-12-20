@@ -25,6 +25,7 @@ public class CupService(
         // Tracked: the new competition is attached to this instance, so EF has
         // to be watching it for SaveChanges to write anything.
         var season = await OwnedSeasonAsync(userId, seasonId, tracked: true, ct);
+        RefuseNewFormat(season);
 
         var existing = season.Competitions.FirstOrDefault(c => c.Kind == CompetitionKind.ChampionsLeague);
         if (existing is not null)
@@ -94,7 +95,9 @@ public class CupService(
         var season = await OwnedSeasonAsync(userId, seasonId, ct);
 
         var competition = season.Competitions.FirstOrDefault(c => c.Kind == CompetitionKind.ChampionsLeague);
-        if (competition is null)
+
+        // A season with Europe inside it never has an old-format cup to show.
+        if (competition is null || IsNewFormat(season))
         {
             return new CupBracketDto(Guid.Empty, CompetitionName, false, false, null, null, null, [], []);
         }
@@ -140,6 +143,7 @@ public class CupService(
         CancellationToken ct = default)
     {
         var season = await OwnedSeasonAsync(userId, seasonId, tracked: true, ct);
+        RefuseNewFormat(season);
 
         var competition = season.Competitions.FirstOrDefault(c => c.Kind == CompetitionKind.ChampionsLeague)
                           ?? throw new InvalidOperationException("The Champions League has not been drawn yet.");
@@ -165,6 +169,7 @@ public class CupService(
         while (true)
         {
             var season = await OwnedSeasonAsync(userId, seasonId, tracked: true, ct);
+            RefuseNewFormat(season);
             var competition = season.Competitions.FirstOrDefault(c => c.Kind == CompetitionKind.ChampionsLeague);
             
             if (competition == null || competition.CurrentRound == null)
@@ -377,27 +382,8 @@ public class CupService(
     }
 
     /// <summary>Gives every level tie a shoot-out so a winner can be read off it.</summary>
-    private void SettleLevelTies(List<Match> roundMatches)
-    {
-        foreach (var tie in roundMatches.Where(m => m.TieId is not null).GroupBy(m => m.TieId!.Value))
-        {
-            var legs = tie.ToList();
-            var decider = legs.OrderByDescending(m => m.Leg ?? 1).First();
-
-            if (decider.WentToPenalties)
-                continue;
-
-            var firstLeg = legs.OrderBy(m => m.Leg ?? 1).First();
-            var (home, away) = Aggregate(legs, firstLeg.HomeTeamId);
-
-            if (home != away)
-                continue;
-
-            var (homePens, awayPens) = CupRules.TakePenalties(decider.HomeTeam, decider.AwayTeam, _random);
-            decider.HomePenalties = homePens;
-            decider.AwayPenalties = awayPens;
-        }
-    }
+    private void SettleLevelTies(List<Match> roundMatches) =>
+        CupRules.SettleLevelTies(roundMatches, _random);
 
     private static void CreateRound(Competition competition, IReadOnlyList<CupTie> ties)
     {
@@ -569,6 +555,21 @@ public class CupService(
         }
 
         return (home, away);
+    }
+
+    /// <summary>
+    /// Whether the season plays Europe inside the season. The three new
+    /// competitions are created together and the old format never had a
+    /// Europa League, so its presence is the mark. The season's competitions
+    /// must be loaded.
+    /// </summary>
+    private static bool IsNewFormat(Season season) =>
+        season.Competitions.Any(c => c.Kind == CompetitionKind.EuropaLeague);
+
+    private static void RefuseNewFormat(Season season)
+    {
+        if (IsNewFormat(season))
+            throw new InvalidOperationException("Bu mövsümdə Avropa kubokları artıq mövsüm ərzində oynanılır.");
     }
 
     private static bool IsUserMatch(Match match, Guid? userTeamId) =>

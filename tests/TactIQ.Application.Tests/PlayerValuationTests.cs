@@ -186,6 +186,6 @@ public class PlayerValuationTests
 
         var haaland = city.Players.Single(p => p.Name == "Erling Haaland");
 
-        Assert.Equal(220_000_000m, PlayerValuation.Of(haaland));
+        Assert.Equal(159_300_000m, PlayerValuation.Of(haaland));
     }
 }

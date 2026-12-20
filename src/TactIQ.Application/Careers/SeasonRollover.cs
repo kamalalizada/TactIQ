@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TactIQ.Application.Abstractions;
+using TactIQ.Application.Europe;
 using TactIQ.Application.Scheduling;
 using TactIQ.Application.Standings;
 using TactIQ.Domain.Entities;
@@ -52,10 +53,15 @@ public class SeasonRollover(
             .Where(t => t.SeasonId == season.Id)
             .ToListAsync(ct);
 
-        var records = await WriteHistoryAsync(season, competitions, clubs, ct);
+        var (records, finishingOrder) = await WriteHistoryAsync(season, competitions, clubs, ct);
         var (retired, improved, declined) = AgeEveryone(clubs, random);
 
         await RedrawFixturesAsync(season, competitions, clubs, ct);
+
+        // Europe next year goes by this year's tables, drawn with the squads
+        // as they stand after the summer.
+        db.Competitions.AddRange(EuropeService.CreateCompetitions(
+            season.Id, finishingOrder, EuropeService.Describe(clubs), random));
 
         season.Year++;
         season.CurrentWeek = 0;
@@ -69,13 +75,14 @@ public class SeasonRollover(
     /// Writes down how each league finished before the table is cleared, which
     /// is the only moment the information still exists.
     /// </summary>
-    private async Task<List<SeasonRecord>> WriteHistoryAsync(
+    private async Task<(List<SeasonRecord> Records, Dictionary<string, IReadOnlyList<Guid>> FinishingOrder)> WriteHistoryAsync(
         Season season,
         List<Competition> competitions,
         List<Team> clubs,
         CancellationToken ct)
     {
         var records = new List<SeasonRecord>();
+        var finishingOrder = new Dictionary<string, IReadOnlyList<Guid>>();
         var byId = clubs.ToDictionary(c => c.Id);
 
         foreach (var competition in competitions.Where(c => c.Kind == CompetitionKind.League))
@@ -96,6 +103,9 @@ public class SeasonRollover(
 
             var table = standings.Calculate(entrants, matches);
             var champion = table.FirstOrDefault();
+
+            if (competition.Country is { } country)
+                finishingOrder[country] = table.Select(row => row.TeamId).ToList();
             var user = season.UserTeamId is { } mine
                 ? table.FirstOrDefault(row => row.TeamId == mine)
                 : null;
@@ -121,7 +131,7 @@ public class SeasonRollover(
             records.Add(record);
         }
 
-        return records;
+        return (records, finishingOrder);
     }
 
     /// <summary>
@@ -245,10 +255,11 @@ public class SeasonRollover(
         {
             if (competition.Kind != CompetitionKind.League)
             {
-                // A cup is drawn afresh when the manager starts it, so last
-                // year's bracket is cleared away. Its entries go with it
-                // through the cascade rather than being removed separately,
-                // which would delete the same rows twice.
+                // Last year's European competitions and any old-format cup
+                // are cleared away; next year's are drawn after the redraw.
+                // Their entries go with them through the cascade rather than
+                // being removed separately, which would delete the same rows
+                // twice.
                 db.Competitions.Remove(competition);
                 continue;
             }

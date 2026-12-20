@@ -15,7 +15,7 @@ src/TactIQ.Domain/         entities and enums
 src/TactIQ.Application/    game logic: match engine, transfers, seasons, careers
 src/TactIQ.Infrastructure/ EF Core, PostgreSQL, Identity, migrations
 src/TactIQ.API/            controllers, SignalR hubs, JWT
-tests/                     267 tests, all passing
+tests/                     318 tests, all passing
 frontend/                  React 19 + TypeScript + Vite
 ```
 
@@ -71,14 +71,23 @@ If they drift, the side drawn on the pitch is not the side the engine fields.
 The frontend copies exist to show the manager the consequence of a choice
 before he makes it; the backend still decides.
 
-**`PlayerRole` is append-only.** The values are stored in the database, so a new
+**Europe is played inside the season week.** A match has a `Day` (1–7): the
+Champions League plays on days 2 and 3, the Europa and Conference leagues on
+day 4, the league round on day 6. `SeasonService.SimulateAllLeaguesAsync` plays
+the days in order and condition recovers by the day. The three competitions
+are drawn at season creation and at rollover (`Europe/EuropeService.cs`); a
+season with a Europa League competition is in this format, and the old
+post-season cup (`CupService`) refuses to run in it. The rules live in
+`Europe/` as separate units, each with its own tests.
+
+**`PlayerRole` is append-only**, and so are `CupRound` and `CompetitionKind`. The values are stored in the database, so a new
 role goes at the end of the enum. Inserting one in the middle renumbers the
 roles after it and corrupts every stored value.
 
-**Seed data lives in `src/TactIQ.Application/Seeding/Data/squads.json`.** Clubs
-with no players are leagues not yet entered (Serie A is partly done, Bundesliga
-is empty), which is why 58 of 96 clubs are playable. A club is playable at
-16–32 players; the ceiling is `SquadLimits.MaximumSquad`.
+**Seed data lives in `src/TactIQ.Application/Seeding/Data/squads.json`.** All
+96 clubs in the five leagues have squads. A new league's clubs are listed first,
+with no players, and are not offered to a season until every one is filled. A
+club is playable at 16–32 players; the ceiling is `SquadLimits.MaximumSquad`.
 
 ## Working agreement
 

@@ -12,6 +12,7 @@ import { PickTeamPage } from '@/pages/PickTeamPage'
 import { TeamDetailPage } from '@/pages/TeamDetailPage'
 import { CareerPage } from '@/pages/CareerPage'
 import { CupPage } from '@/pages/CupPage'
+import { EuropePage } from '@/pages/EuropePage'
 import { SquadPage } from '@/pages/SquadPage'
 import { StatisticsPage } from '@/pages/StatisticsPage'
 import { TeamsPage } from '@/pages/TeamsPage'
@@ -74,6 +75,7 @@ export default function App() {
         <Route path="/seasons/:seasonId/squad" element={<SquadPage />} />
         <Route path="/seasons/:seasonId/statistics" element={<StatisticsPage />} />
         <Route path="/seasons/:seasonId/cup" element={<CupPage />} />
+        <Route path="/seasons/:seasonId/europe" element={<EuropePage />} />
         <Route path="/seasons/:seasonId/career" element={<CareerPage />} />
         <Route path="/seasons/:seasonId/transfers" element={<TransferMarketPage />} />
         <Route

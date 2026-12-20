@@ -132,16 +132,36 @@ public class TeamFactoryTests
     [Fact]
     public void RejectsMoreTeamsThanThereAreClubs()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => _factory.CreateTeams(Guid.NewGuid(), 99));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => _factory.CreateTeams(Guid.NewGuid(), SquadData.Playable.Count + 1));
+    }
+
+    [Fact]
+    public void EveryLeagueWhoseClubsAllHaveSquadsIsOfferedToASeason()
+    {
+        // A league being filled in sits out until its last club has players,
+        // and every other one is offered — so a half-entered league can never
+        // start a season with a club short.
+        Assert.All(SquadData.Countries, country =>
+        {
+            var ready = SquadData.ForCountry(country).All(SquadData.IsPlayable);
+
+            Assert.Equal(ready, _factory.HasLeague(country));
+        });
+
+        Assert.Contains(SquadData.Countries, country => _factory.HasLeague(country));
     }
 
     [Fact]
     public void ALeagueListedAheadOfItsPlayersIsNotOfferedToASeason()
     {
-        Assert.True(_factory.HasLeague("England"));
-        Assert.False(_factory.HasLeague("Italy"));
-        Assert.False(_factory.HasLeague("Germany"));
-        Assert.Throws<InvalidOperationException>(() => _factory.CreateLeagueTeams(Guid.NewGuid(), "Italy"));
+        // No league is in that state today, but the next one entered will be:
+        // its clubs are listed first and their players added afterwards.
+        var listedAhead = new Squad("Placeholder", "Nowhere", "None", null, 70, "4-4-2", []);
+
+        Assert.False(SquadData.IsPlayable(listedAhead));
+        Assert.False(_factory.HasLeague("Belgium"));
+        Assert.Throws<ArgumentException>(() => _factory.CreateLeagueTeams(Guid.NewGuid(), "Belgium"));
     }
 
     [Fact]

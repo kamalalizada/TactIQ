@@ -1,4 +1,4 @@
-﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 
 import { competitionApi, cupApi, seasonApi } from '@/api/endpoints'
@@ -82,12 +82,12 @@ export function CupPage() {
   if (!bracket.started) {
     return (
       <Shell>
-        <h2 className="mb-5 text-xl font-bold tracking-tight">Knockout Stage</h2>
+        <h2 className="mb-5 text-xl font-bold tracking-tight">Kubok</h2>
         <div className="card mx-auto max-w-md space-y-4 text-center">
-          <p className="text-4xl">ðŸ†</p>
-          <p className="font-semibold">Kubok hÉ™lÉ™ baÅŸlamayÄ±b</p>
+          <p className="text-4xl">🏆</p>
+          <p className="font-semibold">Kubok hələ başlamayıb</p>
           <p className="text-sm text-muted">
-            Liqa mÃ¶vsÃ¼mÃ¼ bitdikdÉ™n sonra pley-off mÉ™rhÉ™lÉ™si baÅŸlayacaq.
+            Liqa mövsümü bitdikdən sonra pley-off mərhələsi başlayacaq.
           </p>
 
           {start.isError && <ErrorNote error={start.error} />}
@@ -97,9 +97,9 @@ export function CupPage() {
             className="btn-primary w-full"
             disabled={!seasonFinished || start.isPending}
             onClick={() => start.mutate()}
-            title={seasonFinished ? undefined : 'ÆvvÉ™lcÉ™ liqa mÃ¶vsÃ¼mÃ¼nÃ¼ bitirin'}
+            title={seasonFinished ? undefined : 'Əvvəlcə liqa mövsümünü bitirin'}
           >
-            {start.isPending ? 'BaÅŸladÄ±lÄ±râ€¦' : 'Kuboku baÅŸlat'}
+            {start.isPending ? 'Başladılır…' : 'Kuboku başlat'}
           </button>
         </div>
       </Shell>
@@ -125,26 +125,26 @@ export function CupPage() {
     <Shell>
       <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">Knockout Stage</h2>
+          <h2 className="text-xl font-bold tracking-tight">Kubok</h2>
           {bracket.currentRound !== null && !bracket.finished && (
             <p className="mt-0.5 text-sm text-muted">
-              Current round: {CUP_ROUND_LABELS[bracket.currentRound]}
+              İndiki mərhələ: {CUP_ROUND_LABELS[bracket.currentRound]}
             </p>
           )}
         </div>
 
         {bracket.finished ? (
           <div className="flex items-center gap-3 rounded-lg border border-draw/40 bg-draw/10 px-4 py-2.5">
-            <span className="text-2xl">ðŸ†</span>
+            <span className="text-2xl">🏆</span>
             <div>
-              <p className="text-[0.65rem] tracking-wide text-muted uppercase">Cup champion</p>
+              <p className="text-[0.65rem] tracking-wide text-muted uppercase">Kubok qalibi</p>
               <p className="font-bold text-draw">{bracket.winnerTeamName}</p>
             </div>
           </div>
         ) : pendingMatchId ? (
           <div className="flex items-center gap-3">
             <Link to={`/matches/${pendingMatchId}/live`} className="btn-primary">
-              âš½ MatÃ§Ä±nÄ± oyna
+              ⚽ Matçını oyna
             </Link>
             <button
               type="button"
@@ -167,11 +167,11 @@ export function CupPage() {
               disabled={playRound.isPending}
               onClick={() => playRound.mutate(false)}
             >
-              {playRound.isPending ? 'OynanÄ±lÄ±r (gÃ¶zlÉ™yin)...' : 'Raundu simulyasiya et'}
+              {playRound.isPending ? 'Oynanılır (gözləyin)...' : 'Raundu simulyasiya et'}
             </button>
             {playRound.isPending && (
               <span className="text-[0.65rem] text-muted animate-pulse">
-                Bütün raund (Ã§oxlu matÃ§) simulyasiya edilir...
+                Bütün raund (çoxlu matç) simulyasiya edilir...
               </span>
             )}
           </div>
@@ -182,7 +182,7 @@ export function CupPage() {
       {pendingMatchId && pendingUserMatch && (
         <div className="mb-5 rounded-lg border border-win/50 bg-win/5 p-4">
           <p className="mb-2 text-[0.65rem] font-bold tracking-wide text-win uppercase">
-            âš½ SÉ™nin matÃ§Ä±n â€” {bracket.currentRound !== null ? CUP_ROUND_LABELS[bracket.currentRound] : ''}
+            ⚽ Sənin matçın — {bracket.currentRound !== null ? CUP_ROUND_LABELS[bracket.currentRound] : ''}
           </p>
           <div className="flex items-center gap-3">
             <TeamCrest name={pendingUserMatch.homeTeamName} size="sm" />
@@ -198,7 +198,7 @@ export function CupPage() {
             </Link>
           </div>
           <p className="mt-1.5 text-xs text-muted">
-            Raundun digÉ™r oyunlarÄ± sÉ™n Ã¶z matÃ§Ä±nÄ± oynayÄ±b bitirÉ™n kimi simulyasiya olunacaq.
+            Raundun digər oyunları sən öz matçını oynayıb bitirən kimi simulyasiya olunacaq.
           </p>
         </div>
       )}
@@ -219,13 +219,13 @@ export function CupPage() {
 function Groups({ groups }: { groups: CupGroup[] }) {
   return (
     <section className="mb-6">
-      <h3 className="mb-3 text-sm font-semibold">Group Stage</h3>
+      <h3 className="mb-3 text-sm font-semibold">Qrup mərhələsi</h3>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {groups.map((group) => (
           <div key={group.name} className="rounded-lg border border-line bg-panel p-3">
             <h4 className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">
-              Group {group.name}
+              {group.name} qrupu
             </h4>
 
             <table className="w-full text-xs">
@@ -243,8 +243,8 @@ function Groups({ groups }: { groups: CupGroup[] }) {
                         <TeamCrest name={row.teamName} logoUrl={row.logoUrl} size="xs" />
                         <span className="truncate">{row.teamName}</span>
                         {row.qualified && (
-                          <span aria-label="Qualified" className="shrink-0 text-win">
-                            â–²
+                          <span aria-label="Növbəti mərhələyə keçir" className="shrink-0 text-win">
+                            ▲
                           </span>
                         )}
                       </span>
@@ -276,7 +276,7 @@ function Bracket({ bracket }: { bracket: CupBracket }) {
 
             {ties.length === 0 ? (
               <div className="rounded-lg border border-dashed border-line py-8 text-center text-xs text-muted">
-                Awaiting qualifiers
+                Hələ müəyyən olunmayıb
               </div>
             ) : (
               <div className="flex h-full flex-col justify-around gap-3">
@@ -320,8 +320,8 @@ function TieCard({ tie }: { tie: CupTie }) {
       />
 
       <p className="mt-2 flex items-center justify-between border-t border-line/60 pt-2 text-[0.65rem] text-muted">
-        <span>{legScores ? `(${legScores})` : 'Not played'}</span>
-        {tie.decidedOnPenalties && <span className="text-draw">on penalties</span>}
+        <span>{legScores ? `(${legScores})` : 'Oynanılmayıb'}</span>
+        {tie.decidedOnPenalties && <span className="text-draw">penaltilərlə</span>}
       </p>
     </div>
   )
@@ -352,7 +352,7 @@ function Side({
       </span>
       {isWinner && (
         <span aria-label="Advances" className="shrink-0 text-xs text-win">
-          â–²
+          ▲
         </span>
       )}
       <span className={`w-5 shrink-0 text-right font-bold ${isWinner ? 'text-win' : ''}`}>

@@ -71,7 +71,7 @@ public class SeasonPayout(IAppDbContext db, IStandingsCalculator standings)
         foreach (var club in clubs)
         {
             var won = round == CupRound.Final && cup.WinnerTeamId == club.Id;
-            club.Budget += PrizeMoney.ForCupRound(round, won);
+            club.Budget += PrizeMoney.ForEuropeRound(cup.Kind, round, won);
         }
     }
 }

@@ -124,3 +124,65 @@ public class SquadAftermathTests
         bool injured = false) =>
         new(player.Id, condition, injured, sentOff, yellowCards);
 }
+
+public class DailyRecoveryTests
+{
+    private static Player Player(int condition) => new()
+    {
+        Id = Guid.NewGuid(),
+        Name = "Test",
+        Position = Position.MID,
+        Overall = 75,
+        Age = 25,
+        Condition = condition,
+        MatchesSuspended = 1,
+        MatchesInjured = 2
+    };
+
+    [Fact]
+    public void ADayOfRestGivesBackLessThanAWeek()
+    {
+        var oneDay = Player(40);
+        var threeDays = Player(40);
+
+        SquadAftermath.RecoverDays([oneDay], 1);
+        SquadAftermath.RecoverDays([threeDays], 3);
+
+        Assert.InRange(oneDay.Condition, 41, 46);
+        Assert.True(threeDays.Condition > oneDay.Condition);
+        Assert.True(threeDays.Condition < 40 + EngineConstants.ConditionRecoveryPerWeek);
+    }
+
+    [Fact]
+    public void RestingDoesNotShortenABanOrAnInjury()
+    {
+        var player = Player(40);
+
+        SquadAftermath.RecoverDays([player], 3);
+
+        Assert.Equal(1, player.MatchesSuspended);
+        Assert.Equal(2, player.MatchesInjured);
+    }
+
+    [Fact]
+    public void ConditionNeverPassesFull()
+    {
+        var player = Player(98);
+
+        SquadAftermath.RecoverDays([player], 3);
+
+        Assert.Equal(100, player.Condition);
+    }
+
+    [Fact]
+    public void TheWeeklyTickShortensBansWithoutRestoringCondition()
+    {
+        var player = Player(40);
+
+        SquadAftermath.TickWeek([player]);
+
+        Assert.Equal(0, player.MatchesSuspended);
+        Assert.Equal(1, player.MatchesInjured);
+        Assert.Equal(40, player.Condition);
+    }
+}

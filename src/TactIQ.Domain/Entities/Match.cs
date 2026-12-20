@@ -12,6 +12,13 @@ public class Match
     /// <summary>League week, or the leg number for a cup tie.</summary>
     public int WeekNumber { get; set; }
 
+    /// <summary>
+    /// Day of the season week, 1–7. European nights fall on days 2–4 and the
+    /// league round on day 6, which is also what every match from before the
+    /// days existed is taken to have been.
+    /// </summary>
+    public int Day { get; set; } = 6;
+
     /// <summary>Group letter during a Champions League group stage.</summary>
     public string? GroupName { get; set; }
 

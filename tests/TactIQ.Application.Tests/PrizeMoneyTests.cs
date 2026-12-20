@@ -138,3 +138,39 @@ public class PrizeMoneyTests
         Assert.True(title > perfectSeason);
     }
 }
+
+public class EuropePrizeMoneyTests
+{
+    [Fact]
+    public void TheChampionsLeaguePaysWhatTheOldCupPaidForTheSameRounds()
+    {
+        foreach (var round in new[] { CupRound.RoundOf16, CupRound.QuarterFinal, CupRound.SemiFinal, CupRound.Final })
+            Assert.Equal(PrizeMoney.ForCupRound(round), PrizeMoney.ForEuropeRound(CompetitionKind.ChampionsLeague, round));
+
+        Assert.Equal(PrizeMoney.ForCupRound(CupRound.GroupStage),
+            PrizeMoney.ForEuropeRound(CompetitionKind.ChampionsLeague, CupRound.LeaguePhase));
+    }
+
+    [Fact]
+    public void TheEuropaAndConferenceLeaguesPayFortyAndTwentyPerCent()
+    {
+        var ucl = PrizeMoney.ForEuropeRound(CompetitionKind.ChampionsLeague, CupRound.Final, won: true);
+
+        Assert.Equal(18_000_000m, PrizeMoney.ForEuropeRound(CompetitionKind.EuropaLeague, CupRound.Final, won: true));
+        Assert.Equal(9_000_000m, PrizeMoney.ForEuropeRound(CompetitionKind.ConferenceLeague, CupRound.Final, won: true));
+        Assert.Equal(45_000_000m, ucl);
+    }
+
+    [Fact]
+    public void ThePlayOffPaysLessThanTheRoundItLeadsTo()
+    {
+        Assert.True(PrizeMoney.ForEuropeRound(CompetitionKind.ChampionsLeague, CupRound.KnockoutPlayoff)
+                    < PrizeMoney.ForEuropeRound(CompetitionKind.ChampionsLeague, CupRound.RoundOf16));
+    }
+
+    [Fact]
+    public void AnOldCupRunStillAddsUpTheSameRounds()
+    {
+        Assert.Equal(15_000_000m + 10_000_000m + 12_000_000m, PrizeMoney.ForCupRun(CupRound.QuarterFinal, won: false));
+    }
+}

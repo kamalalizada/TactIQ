@@ -99,7 +99,8 @@ public static class DtoMappings
         match.AwayGoals,
         match.IsPlayed,
         userTeamId is not null && (match.HomeTeamId == userTeamId || match.AwayTeamId == userTeamId),
-        match.Events.OrderBy(e => e.Minute).Select(ToDto).ToList());
+        match.Events.OrderBy(e => e.Minute).Select(ToDto).ToList(),
+        match.Day);
 
     public static StandingsRowDto ToDto(this StandingsRow row, string? logoUrl) => new(
         row.Rank,

@@ -30,7 +30,15 @@ public static class PrizeMoney
         ["Spain"] = new(900_000m, 300_000m, 40_000_000m, 4_000_000m),
         ["Germany"] = new(850_000m, 280_000m, 38_000_000m, 3_800_000m),
         ["Italy"] = new(800_000m, 270_000m, 35_000_000m, 3_500_000m),
-        ["Turkey"] = new(400_000m, 150_000m, 18_000_000m, 2_000_000m)
+        ["France"] = new(650_000m, 220_000m, 28_000_000m, 2_800_000m),
+        ["Portugal"] = new(400_000m, 140_000m, 17_000_000m, 1_800_000m),
+        ["Netherlands"] = new(380_000m, 130_000m, 16_000_000m, 1_700_000m),
+        ["Turkey"] = new(400_000m, 150_000m, 18_000_000m, 2_000_000m),
+        ["Belgium"] = new(300_000m, 100_000m, 12_000_000m, 1_200_000m),
+        ["Scotland"] = new(250_000m, 90_000m, 10_000_000m, 1_000_000m),
+        ["Austria"] = new(200_000m, 70_000m, 8_000_000m, 800_000m),
+        ["Switzerland"] = new(200_000m, 70_000m, 8_000_000m, 800_000m),
+        ["Denmark"] = new(180_000m, 60_000m, 7_000_000m, 700_000m)
     };
 
     /// <summary>A league nobody has written a purse for, so a save never earns nothing.</summary>
@@ -80,8 +88,31 @@ public static class PrizeMoney
         CupRound.QuarterFinal => 12_000_000m,
         CupRound.SemiFinal => 15_000_000m,
         CupRound.Final => won ? 45_000_000m : 20_000_000m,
+        CupRound.LeaguePhase => 15_000_000m,
+        CupRound.KnockoutPlayoff => 5_000_000m,
         _ => 0m
     };
+
+    /// <summary>
+    /// What a European round pays. The Champions League pays the full figure;
+    /// the Europa League 40% of it and the Conference League 20%, so the
+    /// places a league hands out are worth fighting over in that order.
+    /// </summary>
+    public static decimal ForEuropeRound(CompetitionKind kind, CupRound round, bool won = false)
+    {
+        var full = ForCupRound(round, won);
+
+        return kind switch
+        {
+            CompetitionKind.EuropaLeague => Round(full * 0.4m),
+            CompetitionKind.ConferenceLeague => Round(full * 0.2m),
+            _ => full
+        };
+    }
+
+    /// <summary>The old format's rounds in the order they were played.</summary>
+    private static readonly CupRound[] OldCupOrder =
+        [CupRound.GroupStage, CupRound.RoundOf16, CupRound.QuarterFinal, CupRound.SemiFinal, CupRound.Final];
 
     /// <summary>
     /// What a club has earned from reaching a round, counting everything it
@@ -91,9 +122,10 @@ public static class PrizeMoney
     {
         var total = 0m;
 
-        foreach (var round in Enum.GetValues<CupRound>())
+        // Walked in playing order: the enum's numbers are storage, not order.
+        foreach (var round in OldCupOrder)
         {
-            if (round > reached)
+            if (Array.IndexOf(OldCupOrder, round) > Array.IndexOf(OldCupOrder, reached))
                 break;
 
             total += ForCupRound(round, won && round == CupRound.Final);

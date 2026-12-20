@@ -41,6 +41,8 @@ export function useSimulateSeason(seasonId: string) {
       queryClient.invalidateQueries({ queryKey: ['season', seasonId] })
       queryClient.invalidateQueries({ queryKey: ['standings'] })
       queryClient.invalidateQueries({ queryKey: ['fixtures'] })
+      queryClient.invalidateQueries({ queryKey: ['my-week'] })
+      queryClient.invalidateQueries({ queryKey: ['europe'] })
       queryClient.invalidateQueries({ queryKey: ['statistics', seasonId] })
       queryClient.invalidateQueries({ queryKey: ['cup', seasonId] })
     },

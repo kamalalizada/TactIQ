@@ -116,7 +116,8 @@ public record MatchDto(
     int AwayGoals,
     bool IsPlayed,
     bool IsUserMatch,
-    IReadOnlyList<MatchEventDto> Events);
+    IReadOnlyList<MatchEventDto> Events,
+    int Day);
 
 public record StandingsRowDto(
     int Rank,

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TactIQ.Application.Abstractions;
 using TactIQ.Application.Careers;
 using TactIQ.Application.Cup;
+using TactIQ.Application.Europe;
 using TactIQ.Application.Seasons;
 using TactIQ.Application.Transfers;
 using TactIQ.Application.Scheduling;
@@ -51,6 +52,7 @@ public static class DependencyInjection
         services.AddSingleton<ITeamFactory>(_ => new TeamFactory());
         services.AddScoped<ISeasonService, SeasonService>();
         services.AddScoped<ICupService, CupService>();
+        services.AddScoped<IEuropeService, EuropeService>();
         services.AddScoped<ITransferService, TransferService>();
         services.AddScoped<ICareerService, CareerService>();
 
