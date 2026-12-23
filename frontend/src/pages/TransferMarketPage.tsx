@@ -2,22 +2,28 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
-import { transferApi } from '@/api/endpoints'
+import { loanApi, scoutingApi, transferApi } from '@/api/endpoints'
 import { Shell } from '@/components/Shell'
 import { EmptyNote, ErrorNote, Spinner } from '@/components/States'
+import { CompareModal } from '@/components/transfers/CompareModal'
+import { LoanOutcome, useLoanRefresh } from '@/components/transfers/LoanPanel'
 import { OfferModal } from '@/components/transfers/OfferModal'
+import { ScoutingPanel } from '@/components/transfers/ScoutingPanel'
 import { WindowBanner } from '@/components/transfers/WindowBanner'
 import { PositionBadge } from '@/components/ui/Badge'
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { money } from '@/lib/money'
+import { ESTIMATE_NOTE, shownRating } from '@/lib/scouting'
 import {
   OfferStatus,
   Position,
   ROLE_LABELS,
+  type LoanResult,
   type MarketPlayer,
   type MarketQuery,
   type TransferOffer,
 } from '@/types'
+import { PlayerAvatar } from '@/components/ui/PlayerAvatar'
 
 const POSITION_FILTERS: { label: string; value: Position | undefined }[] = [
   { label: 'Hamısı', value: undefined },
@@ -34,6 +40,7 @@ export function TransferMarketPage() {
   const [filters, setFilters] = useState<MarketQuery>({ take: 60 })
   const [search, setSearch] = useState('')
   const [bidding, setBidding] = useState<MarketPlayer | null>(null)
+  const [comparing, setComparing] = useState<MarketPlayer | null>(null)
   const [outcome, setOutcome] = useState<TransferOffer | null>(null)
 
   const window = useQuery({
@@ -61,6 +68,31 @@ export function TransferMarketPage() {
     },
   })
 
+  const refreshLoans = useLoanRefresh(seasonId)
+  const [loanResult, setLoanResult] = useState<LoanResult | null>(null)
+
+  const borrow = useMutation({
+    mutationFn: (playerId: string) => loanApi.borrow(seasonId, playerId),
+    onSuccess: (result) => {
+      setLoanResult(result)
+      if (result.agreed) refreshLoans()
+    },
+    onError: (error) => setLoanResult({ agreed: false, message: (error as Error).message }),
+  })
+
+  const [scoutError, setScoutError] = useState<string | null>(null)
+
+  const scout = useMutation({
+    mutationFn: (playerId: string) => scoutingApi.send(seasonId, playerId),
+    onSuccess: () => {
+      setScoutError(null)
+      queryClient.invalidateQueries({ queryKey: ['transfer-market', seasonId] })
+      queryClient.invalidateQueries({ queryKey: ['scouting', seasonId] })
+      queryClient.invalidateQueries({ queryKey: ['transfer-window', seasonId] })
+    },
+    onError: (error) => setScoutError((error as Error).message),
+  })
+
   const apply = (next: Partial<MarketQuery>) => setFilters((old) => ({ ...old, ...next }))
 
   if (window.isPending) {
@@ -74,7 +106,7 @@ export function TransferMarketPage() {
   if (window.isError) {
     return (
       <Shell wide>
-        <h2 className="mb-5 text-xl font-bold tracking-tight">Transfer bazarı</h2>
+        <h2 className="page-title mb-6">Transfer bazarı</h2>
         <ErrorNote error={window.error} />
         <p className="mt-3 text-sm text-muted">
           Transfer üçün idarə etdiyiniz klub olmalıdır.{' '}
@@ -91,7 +123,7 @@ export function TransferMarketPage() {
   return (
     <Shell wide>
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold tracking-tight">Transfer bazarı</h2>
+        <h2 className="page-title">Transfer bazarı</h2>
         <Link
           to={`/seasons/${seasonId}/transfers/offers`}
           className="rounded-lg border border-line px-4 py-2 text-sm text-muted transition-colors hover:text-ink"
@@ -103,6 +135,12 @@ export function TransferMarketPage() {
       <WindowBanner state={state} />
 
       {outcome && <OfferOutcome offer={outcome} onDismiss={() => setOutcome(null)} />}
+      {loanResult && <LoanOutcome result={loanResult} onDismiss={() => setLoanResult(null)} />}
+      {scoutError && (
+        <LoanOutcome result={{ agreed: false, message: scoutError }} onDismiss={() => setScoutError(null)} />
+      )}
+
+      <ScoutingPanel seasonId={seasonId} />
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="flex flex-wrap gap-1.5">
@@ -171,18 +209,25 @@ export function TransferMarketPage() {
       )}
 
       {market.data && market.data.length > 0 && (
-        <ul className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
           {market.data.map((player) => (
             <li key={player.id}>
               <MarketCard
                 player={player}
                 canBid={state.isOpen}
                 onBid={() => setBidding(player)}
+                onBorrow={() => borrow.mutate(player.id)}
+                borrowing={borrow.isPending && borrow.variables === player.id}
+                onScout={() => scout.mutate(player.id)}
+                scouting={scout.isPending && scout.variables === player.id}
+                onCompare={() => setComparing(player)}
               />
             </li>
           ))}
         </ul>
       )}
+
+      <CompareModal seasonId={seasonId} target={comparing} onClose={() => setComparing(null)} />
 
       <OfferModal
         player={bidding}
@@ -200,11 +245,23 @@ function MarketCard({
   player,
   canBid,
   onBid,
+  onBorrow,
+  borrowing,
+  onScout,
+  scouting,
+  onCompare,
 }: {
   player: MarketPlayer
   canBid: boolean
   onBid: () => void
+  onBorrow: () => void
+  borrowing: boolean
+  onScout: () => void
+  scouting: boolean
+  onCompare: () => void
 }) {
+  // Only a young player can be asked for on loan; his club answers when asked.
+  const canBorrow = canBid && player.loanBlock === null
   // A player already bid for, or one his club will not sell, is shown with the
   // reason rather than hidden: a manager wants to know who is out of reach.
   const blocked = player.hasPendingOffer
@@ -216,7 +273,12 @@ function MarketCard({
   return (
     <article className="glass-card flex h-full flex-col gap-3">
       <div className="flex items-start gap-3">
-        <TeamCrest name={player.teamName} logoUrl={player.teamLogoUrl} />
+        <span className="relative">
+          <PlayerAvatar name={player.name} position={player.position} size="lg" />
+          <span className="absolute -right-1 -bottom-1">
+            <TeamCrest name={player.teamName} logoUrl={player.teamLogoUrl} size="xs" />
+          </span>
+        </span>
 
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{player.name}</p>
@@ -228,20 +290,51 @@ function MarketCard({
             <span>{player.age} yaş</span>
           </div>
           <p className="mt-0.5 truncate text-[0.7rem] text-muted">{player.teamName}</p>
+          <button
+            type="button"
+            onClick={onCompare}
+            className="mt-1 text-[0.7rem] text-accent hover:underline"
+          >
+            Heyətimlə müqayisə et
+          </button>
         </div>
 
         <div className="shrink-0 text-right">
-          <div className="text-2xl leading-none font-black">{player.overall}</div>
-          <div className="text-[0.6rem] tracking-wide text-muted uppercase">OVR</div>
+          <div className="text-2xl leading-none font-black" title={player.isEstimate ? ESTIMATE_NOTE : undefined}>
+            {shownRating(player)}
+          </div>
+          <div className="text-[0.6rem] tracking-wide text-muted uppercase">
+            {player.isEstimate ? 'təxmini' : 'OVR'}
+          </div>
         </div>
       </div>
+
+      {player.isEstimate &&
+        (player.scoutDueWeek ? (
+          <p className="text-[0.7rem] text-muted">Skaut yoldadır · hesabat {player.scoutDueWeek}. həftədə</p>
+        ) : (
+          <button
+            type="button"
+            onClick={onScout}
+            disabled={scouting}
+            className="self-start rounded-md border border-line px-2.5 py-1 text-[0.7rem] text-muted transition-colors hover:text-ink disabled:opacity-50"
+          >
+            {scouting ? 'Göndərilir…' : 'Skaut göndər'}
+          </button>
+        ))}
 
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-line/60 pt-3">
         <div>
           <div className="text-[0.65rem] text-muted">Bazar dəyəri</div>
           <div className="font-bold">{money(player.value)}</div>
+          {player.wageAtYourClub > 0 && (
+            <div className="text-[0.65rem] text-muted">
+              Maaş: {money(player.wageAtYourClub)}/həftə
+            </div>
+          )}
         </div>
 
+        <div className="flex flex-col items-end gap-1.5">
         <button
           type="button"
           onClick={onBid}
@@ -251,6 +344,18 @@ function MarketCard({
         >
           {blocked ? 'Mümkün deyil' : 'Təklif ver'}
         </button>
+        {canBorrow && (
+          <button
+            type="button"
+            onClick={onBorrow}
+            disabled={borrowing}
+            title="Mövsümün sonunadək, haqqsız; maaşını siz ödəyirsiniz"
+            className="rounded-lg border border-violet px-3 py-1 text-xs font-semibold text-ink transition-colors hover:bg-violet/15 disabled:opacity-50"
+          >
+            {borrowing ? 'Soruşulur…' : 'İcarəyə götür'}
+          </button>
+        )}
+        </div>
       </div>
 
       {blocked && <p className="text-[0.7rem] text-muted">{blocked}</p>}

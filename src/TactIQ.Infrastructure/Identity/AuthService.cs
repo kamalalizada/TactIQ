@@ -60,7 +60,13 @@ public class AuthService(
         "DuplicateEmail" or "DuplicateUserName" => "Bu e-poçt artıq qeydiyyatdan keçib.",
         "InvalidEmail" or "InvalidUserName" => "E-poçt ünvanı düzgün deyil.",
         "PasswordTooShort" => "Parol ən azı 6 simvol olmalıdır.",
-        _ => error.Description
+        "PasswordRequiresDigit" => "Parolda ən azı bir rəqəm olmalıdır.",
+        "PasswordRequiresLower" => "Parolda ən azı bir kiçik hərf olmalıdır.",
+        "PasswordRequiresUpper" => "Parolda ən azı bir böyük hərf olmalıdır.",
+        "PasswordRequiresNonAlphanumeric" => "Parolda ən azı bir xüsusi simvol olmalıdır.",
+        "PasswordRequiresUniqueChars" => "Parolda daha çox fərqli simvol olmalıdır.",
+        // Identity's own descriptions are English; nothing in English reaches the manager.
+        _ => "Qeydiyyat alınmadı. Başqa e-poçt və ya parolla yenidən cəhd edin."
     };
 
     private AuthResponse CreateToken(ApplicationUser user, DateTime expiresAt, params Claim[] extra)

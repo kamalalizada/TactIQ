@@ -29,7 +29,17 @@ public class Transfer
 
     public int Week { get; set; }
 
+    /// <summary>
+    /// The year of the save the move belongs to. A save keeps one season row
+    /// across all its years, so the week and window alone do not say which
+    /// summer a move was made in.
+    /// </summary>
+    public int Year { get; set; } = 1;
+
     public TransferWindow Window { get; set; }
+
+    /// <summary>A season's loan rather than a sale: no fee, and he comes back.</summary>
+    public bool IsLoan { get; set; }
 
     public DateTime CompletedAt { get; set; }
 }

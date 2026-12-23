@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TactIQ.Application.DomesticCups;
 using TactIQ.Application.Europe;
 using TactIQ.Application.Scheduling;
 using TactIQ.Application.Seasons;
@@ -26,6 +27,10 @@ public sealed class EuropeSeasonFixture : IAsyncLifetime
     public int LowestCondition { get; private set; } = 100;
     public int HighestCondition { get; private set; }
 
+    /// <summary>Players of a club with no match in a week, and how many of them rested the wrong amount.</summary>
+    public int RestingPlayersChecked { get; private set; }
+    public int RestingPlayersWrong { get; private set; }
+
     public async Task InitializeAsync()
     {
         Service = new SeasonService(
@@ -51,8 +56,31 @@ public sealed class EuropeSeasonFixture : IAsyncLifetime
             if (competitions.All(c => c.IsFinished))
                 return;
 
+            // A club with no match at all this week rests through every day of it.
+            var week = WeeksPlayed + 1;
+            var playing = (await Db.Matches.AsNoTracking()
+                    .Where(m => m.Competition.SeasonId == SeasonId && m.WeekNumber == week)
+                    .Select(m => new { m.HomeTeamId, m.AwayTeamId })
+                    .ToListAsync())
+                .SelectMany(m => new[] { m.HomeTeamId, m.AwayTeamId })
+                .ToHashSet();
+            var resting = await Db.Players.AsNoTracking()
+                .Where(p => !playing.Contains(p.TeamId))
+                .ToDictionaryAsync(p => p.Id, p => (p.Condition, p.TeamId));
+            // Each club rests at its own fitness coach's pace.
+            var fitness = await Db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.FitnessStaff);
+
             await Service.SimulateAllLeaguesAsync(UserId, SeasonId, includeUserMatch: true);
             WeeksPlayed++;
+
+            int Rested((int Condition, Guid TeamId) before) => SeasonCalendar.EuropeDays.Append(SeasonCalendar.LeagueDay)
+                .Aggregate(before.Condition, (c, day) =>
+                    SquadAftermath.Recovered(c, SeasonCalendar.RestDaysBefore(day), fitness[before.TeamId]));
+            var after = await Db.Players.AsNoTracking()
+                .Where(p => resting.Keys.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id, p => p.Condition);
+            RestingPlayersChecked += after.Count;
+            RestingPlayersWrong += after.Count(p => p.Value != Rested(resting[p.Key]));
 
             var conditions = await Db.Players.AsNoTracking().Select(p => p.Condition).ToListAsync();
             LowestCondition = Math.Min(LowestCondition, conditions.Min());
@@ -82,7 +110,7 @@ public class EuropeServiceTests(EuropeSeasonFixture world) : IClassFixture<Europ
         var europe = await world.Db.Competitions
             .AsNoTracking()
             .Include(c => c.Entries)
-            .Where(c => c.SeasonId == world.SeasonId && c.Kind != CompetitionKind.League)
+            .Where(c => c.SeasonId == world.SeasonId && EuropeService.Kinds.Contains(c.Kind))
             .OrderBy(c => c.Kind)
             .ToListAsync();
 
@@ -106,7 +134,7 @@ public class EuropeServiceTests(EuropeSeasonFixture world) : IClassFixture<Europ
     public async Task NoClubIsInTwoEuropeanCompetitions()
     {
         var entrants = await world.Db.CompetitionEntries.AsNoTracking()
-            .Where(e => e.Competition.SeasonId == world.SeasonId && e.Competition.Kind != CompetitionKind.League)
+            .Where(e => e.Competition.SeasonId == world.SeasonId && EuropeService.Kinds.Contains(e.Competition.Kind))
             .Select(e => e.TeamId)
             .ToListAsync();
 
@@ -119,7 +147,7 @@ public class EuropeServiceTests(EuropeSeasonFixture world) : IClassFixture<Europ
         await world.PlayToTheEndAsync();
 
         var europe = await world.Db.Competitions.AsNoTracking()
-            .Where(c => c.SeasonId == world.SeasonId && c.Kind != CompetitionKind.League)
+            .Where(c => c.SeasonId == world.SeasonId && EuropeService.Kinds.Contains(c.Kind))
             .ToListAsync();
 
         Assert.All(europe, c => Assert.NotNull(c.WinnerTeamId));
@@ -150,6 +178,16 @@ public class EuropeServiceTests(EuropeSeasonFixture world) : IClassFixture<Europ
 
         Assert.InRange(world.LowestCondition, 0, 100);
         Assert.InRange(world.HighestCondition, 0, 100);
+    }
+
+    [Fact]
+    public async Task AClubWithNoMatchInAWeekGetsEveryDaysRest()
+    {
+        await world.PlayToTheEndAsync();
+
+        // Leagues have free weeks, so some clubs sit a whole week out.
+        Assert.True(world.RestingPlayersChecked > 0);
+        Assert.Equal(0, world.RestingPlayersWrong);
     }
 
     [Fact]
@@ -185,5 +223,55 @@ public class EuropeServiceTests(EuropeSeasonFixture world) : IClassFixture<Europ
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             world.Service.SimulateWeekAsync(EuropeSeasonFixture.UserId, league.Id));
+    }
+}
+
+/// <summary>Every country's cup, played through the same season as Europe.</summary>
+public class DomesticCupSeasonTests(EuropeSeasonFixture world) : IClassFixture<EuropeSeasonFixture>
+{
+    [Fact]
+    public async Task EveryCupIsPlayedToAWinnerOnItsOwnMidweekDays()
+    {
+        await world.PlayToTheEndAsync();
+
+        var cups = await world.Db.Competitions.AsNoTracking().Include(c => c.Entries)
+            .Where(c => c.SeasonId == world.SeasonId && c.Kind == CompetitionKind.DomesticCup)
+            .ToListAsync();
+        Assert.NotEmpty(cups);
+
+        foreach (var cup in cups)
+        {
+            Assert.NotNull(cup.WinnerTeamId);
+            Assert.Equal(cup.Entries.Count - 1, cup.Entries.Count(e => e.Eliminated));
+            Assert.DoesNotContain(cup.Entries, e => e.Eliminated && e.TeamId == cup.WinnerTeamId);
+
+            var matches = await world.Db.Matches.AsNoTracking()
+                .Where(m => m.CompetitionId == cup.Id).ToListAsync();
+
+            // A knockout of single matches: one fewer than the clubs in it.
+            Assert.Equal(cup.Entries.Count - 1, matches.Count);
+            Assert.All(matches, m => Assert.True(m.IsPlayed));
+            Assert.All(matches, m => Assert.Equal(DomesticCupFormat.Day, m.Day));
+
+            // A draw is settled on penalties.
+            Assert.All(matches.Where(m => m.HomeGoals == m.AwayGoals), m => Assert.True(m.WentToPenalties));
+
+            var final = Assert.Single(matches, m => m.Round == CupRound.Final);
+            Assert.Contains(cup.WinnerTeamId!.Value, new[] { final.HomeTeamId, final.AwayTeamId });
+        }
+    }
+
+    [Fact]
+    public async Task TheCupPageListsEachCupsRounds()
+    {
+        var cups = await new DomesticCupService(world.Db, new MatchEngine(), new StandingsCalculator())
+            .GetCupsAsync(EuropeSeasonFixture.UserId, world.SeasonId);
+
+        Assert.NotEmpty(cups);
+        var england = cups.Single(c => c.Country == "England");
+        Assert.Equal("FA Cup", england.Name);
+        // The Premier League and the Championship: 44 clubs, so a round of 32.
+        Assert.Equal(DomesticCupFormat.Rounds(20 + 24), england.Rounds.Select(r => r.Round));
+        Assert.NotEmpty(england.Rounds[0].Matches);
     }
 }

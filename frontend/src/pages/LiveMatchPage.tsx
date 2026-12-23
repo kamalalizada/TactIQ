@@ -5,6 +5,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { competitionApi, matchApi } from '@/api/endpoints'
 import { EventFeed } from '@/components/EventFeed'
 import { GoalToast } from '@/components/GoalToast'
+import { LaneDuelPanel, MatchStatsPanel } from '@/components/MatchStatsPanel'
+import { LivePitch } from '@/components/LivePitch'
 import { Shell } from '@/components/Shell'
 import { ErrorNote, Spinner } from '@/components/States'
 import { SubstitutionModal } from '@/components/SubstitutionModal'
@@ -16,6 +18,7 @@ import {
   TacticalStyle,
   type LiveState,
   type TacticsUpdateRequest,
+  type TalkTone,
 } from '@/types'
 
 const FULL_TIME = 90
@@ -72,6 +75,11 @@ export function LiveMatchPage() {
     onSuccess: apply,
   })
 
+  const talk = useMutation({
+    mutationFn: (tone: TalkTone) => matchApi.talk(matchId, tone),
+    onSuccess: apply,
+  })
+
   // Once the manager's match is in, the rest of the round is played out so the
   // week completes in one go rather than needing a second click.
   const competitionId = state?.competitionId
@@ -112,7 +120,7 @@ export function LiveMatchPage() {
   if (!state) {
     return (
       <Shell>
-        <Spinner label="Kicking off…" />
+        <Spinner label="Matç başlayır…" />
       </Shell>
     )
   }
@@ -124,6 +132,29 @@ export function LiveMatchPage() {
       <GoalToast event={lastEvent} onDone={clearLastEvent} />
 
       <Scoreboard state={state} connected={connected} />
+
+      {state.status === LiveMatchStatus.HalfTime && (
+        <HalfTimeRoom state={state} pending={talk.isPending} onTalk={(tone) => talk.mutate(tone)} />
+      )}
+
+      {talk.isError && (
+        <div className="mt-3">
+          <ErrorNote error={talk.error} />
+        </div>
+      )}
+
+      {state.halfTimeTalk != null && !isFinished && (
+        <p className="mt-3 text-sm text-muted">
+          Fasilədəki söhbət: <span className="font-semibold text-ink">{talkLabel(state)}</span>
+          {state.halfTimeTalkPercent != null && (
+            <span className={talkTone(state.halfTimeTalkPercent)}>
+              {' '}
+              ({state.halfTimeTalkPercent > 0 ? '+' : ''}
+              {state.halfTimeTalkPercent}% ikinci hissədə)
+            </span>
+          )}
+        </p>
+      )}
 
       {isFinished && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -146,14 +177,37 @@ export function LiveMatchPage() {
         </div>
       )}
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_19rem]">
+      <div className="mt-5">
+        <LivePitch
+          minute={state.minute}
+          homeTeamId={state.homeTeamId}
+          homeName={state.homeTeamName}
+          awayName={state.awayTeamName}
+          homePitch={state.homePitch ?? []}
+          awayPitch={state.awayPitch ?? []}
+          moments={state.moments ?? []}
+          speed={state.speedMultiplier}
+        />
+      </div>
+
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <MatchStatsPanel
+          home={state.homeStats}
+          away={state.awayStats}
+          homeName={state.homeTeamName}
+          awayName={state.awayTeamName}
+        />
+        <LaneDuelPanel lanes={state.lanes} homeName={state.homeTeamName} awayName={state.awayTeamName} />
+      </div>
+
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[1fr_19rem]">
         <section className="rounded-lg border border-line bg-panel p-4">
-          <h3 className="mb-1 text-sm font-semibold">Match Events</h3>
+          <h3 className="mb-1 card-title">Matçın hadisələri</h3>
           <EventFeed events={state.events} homeTeamId={state.homeTeamId} newestFirst />
         </section>
 
         <aside className="rounded-lg border border-line bg-panel p-4">
-          <h3 className="mb-4 text-sm font-semibold">Tactics</h3>
+          <h3 className="mb-4 card-title">Taktika</h3>
 
           <TacticsPanel
             state={state}
@@ -161,6 +215,7 @@ export function LiveMatchPage() {
             paused={isPaused}
             finishing={finish.isPending}
             onStyle={(style) => tactics.mutate({ style })}
+            onInstructions={(instructions) => tactics.mutate({ instructions })}
             onSpeed={(multiplier) => speed.mutate(multiplier)}
             onOpenSubstitution={() => setSubOpen(true)}
             onPause={() => pause.mutate(!isPaused)}
@@ -190,6 +245,51 @@ export function LiveMatchPage() {
   )
 }
 
+/** The dressing room at half-time: three tones, each with what it tends to do. */
+function HalfTimeRoom({
+  state,
+  pending,
+  onTalk,
+}: {
+  state: LiveState
+  pending: boolean
+  onTalk: (tone: TalkTone) => void
+}) {
+  return (
+    <section className="mt-4 rounded-lg border border-accent/40 bg-panel p-4">
+      <h3 className="card-title">Fasilə: komanda ilə danışın</h3>
+      <p className="mt-1 text-xs text-muted">
+        Söhbət ikinci hissədə oyunçuların oyununa təsir edir. Seçməsəniz, ikinci hissə bir azdan
+        özü başlayacaq. Bu arada oyunçu əvəz edə və taktikanı dəyişə bilərsiniz.
+      </p>
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {(state.talkOptions ?? []).map((option) => (
+          <button
+            key={option.tone}
+            type="button"
+            className="rounded-md border border-line bg-bg px-3 py-2 text-left transition hover:border-accent disabled:opacity-50"
+            disabled={pending}
+            onClick={() => onTalk(option.tone)}
+          >
+            <span className="block text-sm font-semibold">{option.label}</span>
+            <span className="mt-0.5 block text-xs text-muted">{option.hint}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+const TALK_LABELS = ['Sakit danış', 'Ruhlandır', 'Daha çox tələb et']
+
+function talkLabel(state: LiveState): string {
+  return state.halfTimeTalk != null ? (TALK_LABELS[state.halfTimeTalk] ?? '') : ''
+}
+
+function talkTone(percent: number): string {
+  return percent > 0 ? 'text-win' : percent < 0 ? 'text-loss' : 'text-muted'
+}
+
 function KickOff({
   onStart,
   pending,
@@ -202,14 +302,14 @@ function KickOff({
   return (
     <div className="mx-auto max-w-md">
       <div className="card space-y-4 text-center">
-        <h2 className="text-xl font-bold">Ready for kick-off</h2>
+        <h2 className="text-xl font-bold">Başlamağa hazırsınız</h2>
         <p className="text-sm text-muted">
-          The match runs minute by minute. Change tactics, swap players and adjust the speed at any
-          point.
+          Matç dəqiqə-dəqiqə oynanılır. İstənilən an taktikanı dəyişə, oyunçu əvəz edə və sürəti
+          tənzimləyə bilərsiniz. Rəqibin skamyasını kompüter idarə edir.
         </p>
         {error ? <ErrorNote error={error} /> : null}
         <button type="button" className="btn-primary w-full" onClick={onStart} disabled={pending}>
-          {pending ? 'Starting…' : 'Kick off'}
+          {pending ? 'Başlayır…' : 'Matçı başlat'}
         </button>
       </div>
     </div>
@@ -229,8 +329,9 @@ function Scoreboard({ state, connected }: { state: LiveState; connected: boolean
             {state.homeGoals} <span className="text-muted">-</span> {state.awayGoals}
           </div>
           <div className="mt-0.5 text-xs font-semibold text-win">
-            {finished ? "Full time" : `${state.minute}′`}
-            {state.status === LiveMatchStatus.Paused && ' · paused'}
+            {finished ? 'Matç bitdi' : `${state.minute}′`}
+            {state.status === LiveMatchStatus.Paused && ' · fasilə'}
+            {state.status === LiveMatchStatus.HalfTime && ' · birinci hissə bitdi'}
           </div>
         </div>
 
@@ -250,7 +351,7 @@ function Scoreboard({ state, connected }: { state: LiveState; connected: boolean
       </div>
 
       {!connected && !finished && (
-        <p className="mt-2 text-center text-xs text-draw">Reconnecting…</p>
+        <p className="mt-2 text-center text-xs text-draw">Yenidən qoşulur…</p>
       )}
     </div>
   )

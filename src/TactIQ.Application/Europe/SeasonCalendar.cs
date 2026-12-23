@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+using TactIQ.Application.Abstractions;
+using TactIQ.Domain.Entities;
 using TactIQ.Domain.Enums;
 
 namespace TactIQ.Application.Europe;
@@ -13,6 +16,39 @@ namespace TactIQ.Application.Europe;
 public static class SeasonCalendar
 {
     public const int LeagueDay = 6;
+
+    /// <summary>
+    /// Weeks after the leagues for the promotion play-offs: semi-finals, then
+    /// the final. Only a season with a second division has them.
+    /// </summary>
+    public const int PlayoffWeeks = 2;
+
+    /// <summary>The weeks the leagues are played in: the longest league's rounds.</summary>
+    public static int LeagueWeeks(IEnumerable<Competition> leagues) =>
+        leagues.Where(c => c.Kind == CompetitionKind.League)
+            .Select(c => 2 * (c.TeamCount - 1)).DefaultIfEmpty(0).Max();
+
+    /// <summary>
+    /// The season's length: the leagues' weeks, and two more for the play-offs
+    /// where there is a second division. Europe's final is in its last week.
+    /// </summary>
+    public static int Length(IEnumerable<Competition> leagues)
+    {
+        var list = leagues.Where(c => c.Kind == CompetitionKind.League).ToList();
+        return LeagueWeeks(list) + (list.Any(c => c.Division > 1) ? PlayoffWeeks : 0);
+    }
+
+    /// <summary>
+    /// The save's season length, read from its leagues. Everything measured
+    /// against the season (the transfer windows, the board's halves, the
+    /// stands) reads it here, so the manager and the computer clubs never
+    /// count the year differently.
+    /// </summary>
+    public static async Task<int> LengthAsync(IAppDbContext db, Guid seasonId, CancellationToken ct) =>
+        Length(await db.Competitions
+            .AsNoTracking()
+            .Where(c => c.SeasonId == seasonId && c.Kind == CompetitionKind.League)
+            .ToListAsync(ct));
 
     /// <summary>The most league-phase matches any competition plays.</summary>
     public const int MaxMatchdays = 8;

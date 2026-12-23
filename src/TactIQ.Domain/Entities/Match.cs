@@ -46,6 +46,19 @@ public class Match
     public int? AwayPenalties { get; set; }
 
     public List<MatchEvent> Events { get; set; } = [];
+
+    /// <summary>
+    /// What the home club took at the gate, in euros. Null until the week's
+    /// books have paid it, so a match played late, live, is paid the next time.
+    /// </summary>
+    public decimal? GateReceipts { get; set; }
+
+    /// <summary>
+    /// The match's numbers — possession, shots, expected goals, corners, and
+    /// every player's line and rating — as JSON. Null for matches played
+    /// before the engine kept them.
+    /// </summary>
+    public string? StatisticsJson { get; set; }
     public List<TeamTactics> Tactics { get; set; } = [];
 
     public bool WentToPenalties => HomePenalties is not null && AwayPenalties is not null;

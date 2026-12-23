@@ -1,3 +1,4 @@
+using TactIQ.Application.Finances;
 using TactIQ.Domain.Entities;
 using TactIQ.Domain.Enums;
 
@@ -23,7 +24,7 @@ public static class AiTransferPolicy
     /// A player this far below his club's best is a reserve; this far above its
     /// average is the one it is built around.
     /// </summary>
-    private const int StarMargin = 2;
+    public const int StarMargin = 2;
 
     public readonly record struct Verdict(bool Accepted, string? Reason);
 
@@ -44,7 +45,8 @@ public static class AiTransferPolicy
     /// <summary>
     /// What this club would take for this player. It is the market value marked
     /// up by how much the side depends on him, so the same player costs more to
-    /// prise out of a squad that has nobody else like him.
+    /// prise out of a squad that has nobody else like him; less if he has
+    /// asked to leave, since every buyer knows it.
     /// </summary>
     public static decimal AskingPrice(Player player, Team club)
     {
@@ -56,10 +58,49 @@ public static class AiTransferPolicy
             _ => ReservePremium
         };
 
+        if (player.HasRequestedTransfer)
+            premium *= TransferRequests.PriceCut;
+
         return Math.Round(value * premium / 100_000m) * 100_000m;
     }
 
     private enum Standing { Star, Regular, Reserve }
+
+    /// <summary>
+    /// Whether this is a player the club is built around. A computer club does
+    /// not sell one to another computer club; only a manager's bid can tempt
+    /// it, at the star's premium.
+    /// </summary>
+    public static bool IsKeyPlayer(Player player, Team club) => StandingOf(player, club) == Standing.Star;
+
+    /// <summary>A player below the squad's average: one the club can spare.</summary>
+    public static bool IsReserve(Player player, Team club) => StandingOf(player, club) == Standing.Reserve;
+
+    /// <summary>
+    /// Whether a club can pay this player's wage. It can if its income still
+    /// covers the bill with him in it, or if what is left after the fee pays
+    /// the shortfall until the season ends.
+    /// </summary>
+    public static bool CanAffordWages(Team buyer, Player player, decimal fee, int weeksLeft)
+    {
+        var net = buyer.WeeklyIncome - Wages.WageBill(buyer.Players) - Wages.WeeklyFor(player, buyer.LeagueKey);
+        return net >= 0 || buyer.Budget - fee >= -net * Math.Max(1, weeksLeft);
+    }
+
+    /// <summary>How far below his own club's eleven a regular will drop to join another.</summary>
+    public const double StepDown = 3.0;
+
+    /// <summary>
+    /// Whether a player would join this club. A reserve goes wherever he will
+    /// play; a regular will not step down to a clearly weaker side.
+    /// </summary>
+    public static bool WouldJoin(Player player, Team seller, Team buyer) =>
+        StandingOf(player, seller) == Standing.Reserve
+        || ElevenStrength(buyer) >= ElevenStrength(seller) - StepDown;
+
+    /// <summary>The average rating of a club's starting eleven.</summary>
+    public static double ElevenStrength(Team club) =>
+        club.Players.Where(p => p.IsStarter).Select(p => (double)p.Overall).DefaultIfEmpty(0).Average();
 
     private static Standing StandingOf(Player player, Team club)
     {
@@ -124,6 +165,90 @@ public static class AiTransferPolicy
             .ToList();
 
         return lines.Count == 0 ? null : lines.OrderBy(l => l.Strength).First().Position;
+    }
+
+    /// <summary>What a computer club is shopping for: a line, and how good and how young the player must be.</summary>
+    public readonly record struct Need(Position Line, int MinOverall, int MaxAge);
+
+    /// <summary>A starter this old is due a successor.</summary>
+    public const int AgeingStarter = 32;
+
+    /// <summary>A successor is bought this young or younger.</summary>
+    public const int SuccessorAge = 28;
+
+    /// <summary>The oldest a club will buy for anything else.</summary>
+    public const int OldestSigning = 31;
+
+    /// <summary>How much better than the weakest starter in a line a signing must be.</summary>
+    public const int UpgradeMargin = 2;
+
+    /// <summary>
+    /// What a computer club needs most, in the order a real one would see to
+    /// it: a line too thin to cover an injury, then a successor for an ageing
+    /// starter, then an upgrade where its eleven is weakest. Null when its
+    /// squad is full.
+    /// </summary>
+    public static Need? NeedOf(Team club, Random random)
+    {
+        if (!SquadLimits.CanBuy(club))
+            return null;
+
+        var starters = club.Players.Where(p => p.IsStarter).ToList();
+        if (starters.Count == 0)
+            return null;
+
+        var core = (int)Math.Round(starters.Average(p => p.Overall));
+
+        foreach (var line in Enum.GetValues<Position>())
+        {
+            if (club.Players.Count(p => p.Position == line) <= SquadLimits.FloorFor(line))
+                return new Need(line, core - 4, OldestSigning);
+        }
+
+        var ageing = starters.Where(p => p.Age >= AgeingStarter).OrderByDescending(p => p.Overall).FirstOrDefault();
+        if (ageing is not null && random.NextDouble() < 0.4)
+            return new Need(ageing.Position, ageing.Overall - 1, SuccessorAge);
+
+        var weakest = starters.OrderBy(p => p.Overall).First();
+        return new Need(weakest.Position, weakest.Overall + UpgradeMargin, OldestSigning);
+    }
+
+    /// <summary>Matches out from which an injury to a regular sends a club to the winter market.</summary>
+    public const int LongInjury = 8;
+
+    /// <summary>How far below the injured man a fit deputy may be and still cover for him.</summary>
+    public const int CoverMargin = 4;
+
+    /// <summary>How far below the injured man a replacement may be.</summary>
+    public const int ReplacementMargin = 3;
+
+    /// <summary>
+    /// A need that cannot wait for the summer: one of the club's eleven best
+    /// players out for <see cref="LongInjury"/> matches or more, with no fit
+    /// deputy in his line within <see cref="CoverMargin"/> of him outside the
+    /// eleven. The best such man is replaced first. Null when nothing is that
+    /// urgent, or the squad is full.
+    /// </summary>
+    public static Need? UrgentNeed(Team club)
+    {
+        if (!SquadLimits.CanBuy(club))
+            return null;
+
+        var regulars = club.Players.OrderByDescending(p => p.Overall).Take(11).Select(p => p.Id).ToHashSet();
+        var injuredRegulars = club.Players
+            .Where(p => regulars.Contains(p.Id) && p.MatchesInjured >= LongInjury)
+            .OrderByDescending(p => p.Overall);
+
+        foreach (var injured in injuredRegulars)
+        {
+            var covered = club.Players.Any(c => c.Id != injured.Id && c.Position == injured.Position && c.IsAvailable
+                                                && !regulars.Contains(c.Id)
+                                                && c.Overall >= injured.Overall - CoverMargin);
+            if (!covered)
+                return new Need(injured.Position, injured.Overall - ReplacementMargin, OldestSigning);
+        }
+
+        return null;
     }
 
     private static string Money(decimal amount) => amount >= 1_000_000m

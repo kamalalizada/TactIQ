@@ -57,7 +57,7 @@ function FixtureRow({ match, onInspect }: { match: Match; onInspect: (match: Mat
     return (
       <div className="rounded-md border border-win/50 bg-win/5 p-2.5">
         <p className="mb-1.5 text-[0.65rem] font-bold tracking-wide text-win uppercase">
-          Your match
+          Sizin matçınız
         </p>
         <div className="flex items-center gap-2">
           <TeamCrest name={match.homeTeamName} logoUrl={match.homeTeamLogoUrl} size="xs" />
@@ -69,7 +69,7 @@ function FixtureRow({ match, onInspect }: { match: Match; onInspect: (match: Mat
             to={`/matches/${match.id}/live`}
             className="shrink-0 rounded bg-win px-3 py-1 text-xs font-bold text-bg transition-colors hover:bg-win/85"
           >
-            PLAY
+            OYNA
           </Link>
         </div>
         <p className="mt-1 text-[0.65rem] text-muted">Başlamayıb</p>

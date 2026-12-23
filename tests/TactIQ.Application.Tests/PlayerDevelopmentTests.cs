@@ -18,7 +18,10 @@ public class PlayerDevelopmentTests
         Passing = overall,
         Dribbling = overall,
         Defending = overall,
-        Physical = overall
+        Physical = overall,
+        // Enough matches that playing time neither adds nor takes away: these
+        // tests are about what age alone does.
+        SeasonAppearances = PlayerDevelopment.BenchAppearances
     };
 
     /// <summary>The average change for a cohort of one age, over many players.</summary>

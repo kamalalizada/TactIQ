@@ -38,14 +38,8 @@ internal static class TestTeamFactory
                     Role = role,
                     LineupSlot = slot++,
                     IsStarter = true,
-                    Overall = attributeLevel,
-                    Pace = attributeLevel,
-                    Shooting = attributeLevel,
-                    Passing = attributeLevel,
-                    Dribbling = attributeLevel,
-                    Defending = attributeLevel,
-                    Physical = attributeLevel
-                });
+                    Overall = attributeLevel
+                }.Shaped(attributeLevel));
             }
         }
 
@@ -82,17 +76,35 @@ internal static class TestTeamFactory
                     Position = position,
                     Role = role,
                     IsStarter = false,
-                    Overall = level,
-                    Pace = level,
-                    Shooting = level,
-                    Passing = level,
-                    Dribbling = level,
-                    Defending = level,
-                    Physical = level
-                });
+                    Overall = level
+                }.Shaped(level));
             }
         }
 
         return team;
+    }
+
+    /// <summary>
+    /// Gives a player the attribute profile of his line at the given level, as
+    /// real squads have: a centre-back tackles far better than he shoots, a
+    /// striker the other way round. A side of identical all-rounders would
+    /// put defenders' finishing into every attack and inflate the scoring.
+    /// </summary>
+    public static Player Shaped(this Player p, int level)
+    {
+        int At(int offset) => Math.Clamp(level + offset, 1, 99);
+
+        (p.Pace, p.Shooting, p.Passing, p.Dribbling, p.Defending, p.Physical) = p.Position switch
+        {
+            Position.GK => (At(-25), At(-55), At(-20), At(-40), At(-55), At(-15)),
+            Position.DEF => (At(-5), At(-30), At(-12), At(-15), At(5), At(3)),
+            Position.MID => (At(-3), At(-8), At(5), At(2), At(-15), At(-5)),
+            _ => (At(5), At(5), At(-8), At(3), At(-40), At(-5))
+        };
+
+        if (p.Position == Position.GK)
+            p.Diving = p.Handling = p.Kicking = p.Reflexes = p.Speed = p.Positioning = level;
+
+        return p;
     }
 }

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { GameMode, type CompetitionSummary, type SeasonSummary, type Team } from '@/types'
+import { Icon } from '@/components/ui/Icon'
 
 interface DashboardHeaderProps {
   league: SeasonSummary
@@ -85,7 +86,7 @@ export function DashboardHeader({
           <p className="mt-1 text-sm text-muted">
             {domestic ? (
               <>
-                {domestic.name} · Həftə {Math.min(domestic.currentWeek, domestic.totalWeeks)} /{' '}
+                {domestic.name} · Tur {Math.min(domestic.currentWeek, domestic.totalWeeks)} /{' '}
                 {domestic.totalWeeks}
               </>
             ) : (
@@ -99,23 +100,24 @@ export function DashboardHeader({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {(cupRunning || cupFinished) && (
           <Link
             to={`/seasons/${seasonId}/cup`}
             title={cupFinished ? `Kubok qalibi: ${cupWinnerName}` : 'Kubok davam edir'}
-            className="rounded-lg border border-draw/40 bg-draw/10 px-3 py-2 text-lg transition-colors hover:bg-draw/20"
+            className="grid size-10 place-items-center rounded-xl border border-draw/40 bg-draw/10 text-draw transition-colors hover:bg-draw/20"
           >
-            🏆
+            <Icon name="cup" label="Kubok" />
           </Link>
         )}
 
         {hasPendingUserMatch && pendingMatchId ? (
           <Link
             to={`/matches/${pendingMatchId}/live`}
-            className="rounded-lg bg-win px-5 py-2.5 text-sm font-bold text-bg transition-colors hover:bg-win/85"
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-win px-5 text-sm font-bold text-bg shadow-[0_6px_20px_-8px_rgba(47,212,123,0.7)] transition-[background-color,transform] hover:-translate-y-px hover:bg-win/90"
           >
-            Matçını Oyna
+            <Icon name="play" size={14} />
+            Matçını oyna
           </Link>
         ) : null}
 
@@ -128,11 +130,11 @@ export function DashboardHeader({
               ? 'Mövsümü sona qədər oynadır, öz matçınız gələndə dayanır'
               : 'Öz liqanıza qayıdın'
           }
-          className="rounded-lg border border-line bg-panel px-4 py-2.5 text-sm font-semibold text-muted transition-colors hover:border-violet hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+          className="h-10 rounded-xl border border-line bg-raised/60 px-4 text-sm font-semibold text-muted transition-colors hover:border-violet/60 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
         >
           {simulatingSeason
             ? `Mövsüm oynanılır… (${seasonWeeksPlayed} həftə)`
-            : 'Mövsümü Simulyasiya Et'}
+            : 'Mövsümü simulyasiya et'}
         </button>
 
         <button
@@ -146,9 +148,9 @@ export function DashboardHeader({
                 ? 'Öz matçınız gözləyir — həftə onsuz tamamlanmır'
                 : undefined
           }
-          className="rounded-lg bg-violet px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-violet/85 disabled:cursor-not-allowed disabled:opacity-40"
+          className="h-10 rounded-xl bg-violet px-5 text-sm font-semibold text-white shadow-[0_6px_20px_-8px_rgba(107,125,255,0.8)] transition-colors hover:bg-violet/85 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {simulating ? 'Simulyasiya olunur…' : 'Həftəni Simulyasiya Et'}
+          {simulating ? 'Simulyasiya olunur…' : 'Həftəni simulyasiya et'}
         </button>
       </div>
     </header>

@@ -125,6 +125,36 @@ public class StatisticsCalculatorTests
     }
 
     [Fact]
+    public void FormLeavesOutClubsThatHaveNotPlayed()
+    {
+        // A cup's entrants include clubs with a bye or already out of an
+        // earlier round; only those with a result belong in its form table.
+        var a = TestTeamFactory.CreateWithBench("Alpha", 75);
+        var b = TestTeamFactory.CreateWithBench("Beta", 75);
+        var idle = TestTeamFactory.CreateWithBench("Gamma", 75);
+
+        var stats = _calculator.Calculate([a, b, idle], [Played(a, b, 1, 2, 0)]);
+
+        Assert.Equal(["Alpha", "Beta"], stats.Form.Select(f => f.TeamName));
+    }
+
+    [Fact]
+    public void FormReadsTheDayWithinAWeek()
+    {
+        // A European night and the weekend's league match share a week.
+        var a = TestTeamFactory.CreateWithBench("Alpha", 75);
+        var b = TestTeamFactory.CreateWithBench("Beta", 75);
+        var midweek = Played(a, b, 3, 0, 1);
+        midweek.Day = 2;
+        var weekend = Played(a, b, 3, 2, 0);
+        weekend.Day = 6;
+
+        var stats = _calculator.Calculate([a, b], [midweek, weekend]);
+
+        Assert.Equal(["W", "L"], stats.Form.Single(f => f.TeamName == "Alpha").Form);
+    }
+
+    [Fact]
     public void FormIsCappedAtTheRequestedLength()
     {
         var a = TestTeamFactory.CreateWithBench("Alpha", 75);

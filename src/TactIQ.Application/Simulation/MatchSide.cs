@@ -1,3 +1,4 @@
+using TactIQ.Application.Seeding;
 using TactIQ.Domain.Entities;
 using TactIQ.Domain.Enums;
 
@@ -14,9 +15,14 @@ public class MatchSide
         Style = style;
         Form = form;
         Players = team.Players.Select(p => new MatchPlayer(p)).ToList();
-
+        Stats = new TeamStatLine { TeamId = team.Id };
+        Instructions = (team.Instructions ?? new TeamInstructions()).Copy();
         ApplyFormation(team.Formation);
     }
+
+    /// <summary>Tonight's instructions: the club's standing ones, which the
+    /// manager or the computer may change as the match goes.</summary>
+    public TeamInstructions Instructions { get; set; }
 
     /// <summary>
     /// Tells each starter which job they are filling tonight: the one their
@@ -37,71 +43,231 @@ public class MatchSide
     public bool IsHome { get; }
     public TacticalStyle Style { get; set; }
     public double Form { get; }
-
     public List<MatchPlayer> Players { get; }
 
-    public IEnumerable<MatchPlayer> OnPitch => Players.Where(p => p.OnPitch);
-    public IEnumerable<MatchPlayer> Bench => Players.Where(p => !p.OnPitch && !p.SentOff && !p.Injured);
+    /// <summary>Who picks the changes: null for the manager playing the game,
+    /// or the computer for every other club.</summary>
+    public AiManager? Manager { get; set; }
 
+    public TeamStatLine Stats { get; }
+
+    public int SubstitutionsUsed { get; private set; }
+
+    /// <summary>Distinct minutes in which changes were made; the laws allow three.</summary>
+    public HashSet<int> SubstitutionWindows { get; } = [];
+
+    public IEnumerable<MatchPlayer> OnPitch => Players.Where(p => p.OnPitch);
+    public IEnumerable<MatchPlayer> Bench => Players.Where(p => !p.OnPitch && !p.SentOff && !p.Injured && !p.SubbedOff && p.Source.IsAvailable);
     public int Goals { get; set; }
 
     public MatchPlayer? Keeper => OnPitch.FirstOrDefault(p => p.Position == Position.GK);
 
-    /// <summary>Attacking output of the men currently on the pitch, after tiredness,
-    /// the manager's instructions, home advantage and the day's form.</summary>
-    public double Attack => Rated(
-        [Position.FWD, Position.MID],
-        p => (p.Shooting + p.Pace + p.Dribbling) / 3.0,
-        Style switch
-        {
-            TacticalStyle.Attacking => EngineConstants.AttackingAttackBonus,
-            TacticalStyle.Defensive => EngineConstants.DefensiveAttackPenalty,
-            _ => 1.0
-        },
-        // A crowd lifts the attack; it does not make defenders tackle better, and
-        // applying it to both would cancel out in every ratio the engine takes.
-        homeBoost: true);
+    /// <summary>Sum of what the men on the pitch put into the middle of the
+    /// pitch, so a running total of possession can be kept.</summary>
+    private double _possessionShareSum;
+    private int _possessionMinutes;
 
-    public double Defense => Rated(
-        [Position.DEF, Position.GK, Position.MID],
-        p => (p.Defending + p.Physical + p.Pace) / 3.0,
-        Style switch
-        {
-            TacticalStyle.Defensive => EngineConstants.DefensiveDefenseBonus,
-            TacticalStyle.Attacking => EngineConstants.AttackingDefensePenalty,
-            _ => 1.0
-        },
-        homeBoost: false);
+    // ---- Strength by channel -------------------------------------------------
 
-    /// <summary>Control of the ball, which decides who gets the next attack.</summary>
-    public double Possession => Rated(
-        [Position.MID, Position.DEF, Position.FWD],
-        p => (p.Passing * 2 + p.Dribbling) / 3.0,
-        1.0,
-        homeBoost: true);
-
-    private double Rated(Position[] positions, Func<MatchPlayer, double> score, double styleFactor, bool homeBoost)
+    private double StyleAttack => Style switch
     {
-        var relevant = OnPitch.Where(p => positions.Contains(p.Position)).ToList();
-        if (relevant.Count == 0)
-            return 1.0;
+        TacticalStyle.Attacking => EngineConstants.AttackingAttackBonus,
+        TacticalStyle.Defensive => EngineConstants.DefensiveAttackPenalty,
+        _ => 1.0
+    };
 
-        var rating = relevant.Average(score) * styleFactor + Form;
+    private double StyleDefence => Style switch
+    {
+        TacticalStyle.Defensive => EngineConstants.DefensiveDefenseBonus,
+        TacticalStyle.Attacking => EngineConstants.AttackingDefensePenalty,
+        _ => 1.0
+    };
 
-        if (IsHome && homeBoost)
+    /// <summary>
+    /// Threat down one channel: every player's share of it times what he
+    /// brings, summed. Home support and the day's form lift it; the
+    /// manager's instructions push it up or down.
+    /// </summary>
+    public double LaneAttack(Lane lane)
+    {
+        var total = OnPitch.Sum(p => LaneShares.For(p.PlayedRole).Attack[(int)lane] * LaneShares.AttackScore(p, lane));
+        var rating = total * StyleAttack * FormFactor
+            * (1 + InstructionEffects.DirectAttack * Instructions.Direct());
+
+        // A crowd lifts the attack; it does not make defenders tackle better,
+        // and applying it to both would cancel out in every ratio the engine takes.
+        if (IsHome)
             rating *= EngineConstants.HomeAdvantage;
-
-        // Playing a man down costs the whole side, not just one position.
-        var missing = 11 - OnPitch.Count();
-        if (missing > 0)
-            rating *= Math.Pow(0.93, missing);
 
         return Math.Max(1.0, rating);
     }
 
+    /// <summary>Cover in one channel, summed the same way.</summary>
+    public double LaneDefence(Lane lane)
+    {
+        var total = OnPitch.Sum(p => LaneShares.For(p.PlayedRole).Defence[(int)lane] * LaneShares.DefenceScore(p));
+        var instructions = (1 + InstructionEffects.PressingDefence * Instructions.Pressing())
+            * (1 - InstructionEffects.LineCompactness * Instructions.Line());
+        return Math.Max(1.0, total * StyleDefence * FormFactor * instructions);
+    }
+
+    /// <summary>Control of the ball, which decides who gets the next attack.</summary>
+    public double Possession
+    {
+        get
+        {
+            var total = OnPitch.Sum(p => LaneShares.For(p.PlayedRole).Possession * LaneShares.PossessionScore(p));
+            var rating = total * FormFactor
+                * (1 + InstructionEffects.PressingPossession * Instructions.Pressing())
+                * (1 - InstructionEffects.TempoPossession * Instructions.Tempo())
+                * (1 + InstructionEffects.LinePossession * Instructions.Line())
+                * (1 - InstructionEffects.DirectPossession * Instructions.Direct());
+            if (IsHome)
+                rating *= EngineConstants.HomePossessionBoost;
+            return Math.Max(1.0, rating);
+        }
+    }
+
+    // ---- What the instructions change ----------------------------------------
+
+    /// <summary>How often this side's spells on the ball turn into attacks.</summary>
+    public double AttackRate => 1 + InstructionEffects.TempoAttacks * Instructions.Tempo();
+
+    /// <summary>How clean the chances this side makes are.</summary>
+    public double ChanceQualityFactor =>
+        (1 - InstructionEffects.TempoChanceQuality * Instructions.Tempo())
+        * (1 - InstructionEffects.DirectChanceQuality * Instructions.Direct());
+
+    /// <summary>How much faster than normal the legs go.</summary>
+    public double StaminaFactor =>
+        (1 + InstructionEffects.PressingStamina * Instructions.Pressing())
+        * (1 + InstructionEffects.TempoStamina * Instructions.Tempo());
+
+    /// <summary>How much more often this side fouls when defending.</summary>
+    public double FoulFactor => 1 + InstructionEffects.PressingFouls * Instructions.Pressing();
+
+    /// <summary>How much more this side sends its attacks down a channel.</summary>
+    public double LaneWeight(Lane lane) => lane == Lane.Centre
+        ? 1 - InstructionEffects.WidthCentre * Instructions.Width()
+        : 1 + InstructionEffects.WidthFlanks * Instructions.Width();
+
+    /// <summary>Added to the share of flank attacks that end in a cross.</summary>
+    public double CrossShift => InstructionEffects.WidthCrosses * Instructions.Width();
+
+    /// <summary>
+    /// How much better a chance is for a shooter against this side's back
+    /// line. A high line is caught by pace in behind; a deep one takes the
+    /// space away. The faster the shooter is than the back line, the more
+    /// it matters.
+    /// </summary>
+    public double LineExposureTo(MatchPlayer shooter)
+    {
+        var line = Instructions.Line();
+        if (line == 0)
+            return 1.0;
+
+        var defenders = OnPitch.Where(p => p.Position == Position.DEF).ToList();
+        var linePace = defenders.Count == 0 ? 65.0 : defenders.Average(p => p.Pace);
+        var edge = Math.Clamp(1 + (shooter.Pace - linePace) / InstructionEffects.LinePaceScale, 0.3, 2.0);
+        return Math.Max(0.5, 1 + InstructionEffects.LineExposure * line * edge);
+    }
+
+    /// <summary>The day's form as a multiplier: a few per cent either way.</summary>
+    private double FormFactor => 1.0 + Form / 100.0;
+
+    /// <summary>All three channels together, for summaries and previews.</summary>
+    public double Attack => LaneShares.All.Sum(LaneAttack);
+
+    public double Defense => LaneShares.All.Sum(LaneDefence);
+
+    // ---- The match as it goes ------------------------------------------------
+
+    /// <summary>Marks who started, once the line-up is settled.</summary>
+    public void KickOff()
+    {
+        foreach (var p in OnPitch)
+            p.Stats.Started = true;
+    }
+
+    /// <summary>One minute passes: legs tire and minutes are counted.</summary>
+    public void TickMinute(double staminaCost)
+    {
+        var cost = staminaCost * StaminaFactor;
+        foreach (var player in OnPitch)
+        {
+            player.Drain(cost);
+            player.Stats.Minutes++;
+        }
+    }
+
+    /// <summary>Kept for callers that only want the legs to tire.</summary>
     public void DrainOnPitch(double cost)
     {
         foreach (var player in OnPitch)
             player.Drain(cost);
     }
+
+    public void RecordPossession(double share)
+    {
+        _possessionShareSum += share;
+        _possessionMinutes++;
+        Stats.Possession = (int)Math.Round(100.0 * _possessionShareSum / _possessionMinutes);
+    }
+
+    /// <summary>
+    /// Takes one man off and puts another on. The newcomer steps into the
+    /// job the departing player was doing when the two play the same line,
+    /// and otherwise plays his own position, which changes the shape.
+    /// </summary>
+    public bool TrySubstitute(MatchPlayer outgoing, MatchPlayer incoming, int minute, out string error)
+    {
+        if (SubstitutionsUsed >= SquadRules.MaxSubstitutions)
+        {
+            error = $"{SquadRules.MaxSubstitutions} əvəzetmənin hamısı edilib.";
+            return false;
+        }
+
+        if (!Players.Contains(outgoing) || !Players.Contains(incoming))
+        {
+            error = "Hər iki oyunçu sizin komandanızdan olmalıdır.";
+            return false;
+        }
+
+        if (outgoing.SubbedOff || (!outgoing.OnPitch && !outgoing.Injured))
+        {
+            error = "Çıxan oyunçu meydanda deyil.";
+            return false;
+        }
+
+        if (incoming.OnPitch)
+        {
+            error = "Daxil olan oyunçu artıq meydandadır.";
+            return false;
+        }
+
+        if (incoming.SentOff || incoming.Injured || incoming.SubbedOff)
+        {
+            error = "Bu oyunçu meydana çıxa bilməz.";
+            return false;
+        }
+
+        var role = outgoing.PlayedRole;
+        outgoing.OnPitch = false;
+        outgoing.SubbedOff = true;
+        incoming.OnPitch = true;
+
+        if (RoleFitness.LineOf(incoming.NaturalRole) == RoleFitness.LineOf(role))
+            incoming.PlayedRole = role;
+
+        SubstitutionsUsed++;
+        SubstitutionWindows.Add(minute);
+        Stats.Substitutions++;
+
+        error = string.Empty;
+        return true;
+    }
+
+    /// <summary>The players' rows, rated, at the final whistle.</summary>
+    public IEnumerable<PlayerStatLine> PlayerLines() =>
+        Players.Where(p => p.Stats.Minutes > 0 || p.Stats.Started).Select(p => p.Stats);
 }

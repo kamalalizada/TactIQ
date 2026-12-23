@@ -1,6 +1,9 @@
 import { PositionBadge } from '@/components/ui/Badge'
 import { ProgressBar } from '@/components/ui/ProgressBar'
+import { PlayerLink } from '@/components/PlayerLink'
+import { ESTIMATE_NOTE, shownRating } from '@/lib/scouting'
 import type { Player } from '@/types'
+import { PlayerAvatar } from '@/components/ui/PlayerAvatar'
 
 const ATTRIBUTES = [
   { key: 'pace', label: 'PAC' },
@@ -21,10 +24,13 @@ function overallTone(overall: number) {
 
 export function PlayerCard({ player }: { player: Player }) {
   return (
-    <div className="rounded-lg border border-line bg-panel p-3">
+    <div className="tile p-3 transition-colors hover:border-violet/40">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{player.name}</p>
+        <PlayerAvatar name={player.name} position={player.position} size="md" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">
+            <PlayerLink playerId={player.id} name={player.name} />
+          </p>
           <div className="mt-1 flex items-center gap-2">
             <PositionBadge position={player.position} />
             <span className="text-xs text-muted">#{player.shirtNumber}</span>
@@ -32,10 +38,15 @@ export function PlayerCard({ player }: { player: Player }) {
         </div>
 
         <div className="shrink-0 text-right">
-          <div className={`text-2xl leading-none font-black ${overallTone(player.overall)}`}>
-            {player.overall}
+          <div
+            className={`text-2xl leading-none font-black ${overallTone(player.overall)}`}
+            title={player.isEstimate ? ESTIMATE_NOTE : undefined}
+          >
+            {shownRating(player)}
           </div>
-          <div className="text-[0.6rem] tracking-wide text-muted uppercase">OVR</div>
+          <div className="text-[0.6rem] tracking-wide text-muted uppercase">
+            {player.isEstimate ? 'təxmini' : 'OVR'}
+          </div>
         </div>
       </div>
 

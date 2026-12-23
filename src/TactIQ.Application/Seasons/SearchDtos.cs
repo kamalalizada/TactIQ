@@ -22,7 +22,9 @@ public record PlayerHitDto(
     string TeamName,
     string? TeamLogoUrl,
     /// <summary>True when he plays for the club the manager runs.</summary>
-    bool IsMine);
+    bool IsMine,
+    /// <summary>True when the rating is an estimate, not a scout's report.</summary>
+    bool IsEstimate = false);
 
 /// <summary>What one search found, clubs first.</summary>
 public record SearchResultDto(

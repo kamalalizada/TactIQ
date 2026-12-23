@@ -4,6 +4,8 @@ import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { ErrorNote, Spinner } from '@/components/States'
 import { auth, ensureSignedIn } from '@/lib/auth'
 import { DashboardPage } from '@/pages/DashboardPage'
+import { HistoryPage } from '@/pages/HistoryPage'
+import { OpponentPage } from '@/pages/OpponentPage'
 import { LeaguesPage } from '@/pages/LeaguesPage'
 import { LeagueTablePage } from '@/pages/LeagueTablePage'
 import { LoginPage } from '@/pages/LoginPage'
@@ -11,8 +13,13 @@ import { NewLeaguePage } from '@/pages/NewLeaguePage'
 import { PickTeamPage } from '@/pages/PickTeamPage'
 import { TeamDetailPage } from '@/pages/TeamDetailPage'
 import { CareerPage } from '@/pages/CareerPage'
+import { ClubPage } from '@/pages/ClubPage'
+import { NewsPage } from '@/pages/NewsPage'
 import { CupPage } from '@/pages/CupPage'
+import { DomesticCupsPage } from '@/pages/DomesticCupsPage'
 import { EuropePage } from '@/pages/EuropePage'
+import { MatchDetailPage } from '@/pages/MatchDetailPage'
+import { PlayerSeasonPage } from '@/pages/PlayerSeasonPage'
 import { SquadPage } from '@/pages/SquadPage'
 import { StatisticsPage } from '@/pages/StatisticsPage'
 import { TeamsPage } from '@/pages/TeamsPage'
@@ -73,10 +80,17 @@ export default function App() {
         <Route path="/seasons/:seasonId/teams" element={<TeamsPage />} />
         <Route path="/seasons/:seasonId/teams/:teamId" element={<TeamDetailPage />} />
         <Route path="/seasons/:seasonId/squad" element={<SquadPage />} />
+        <Route path="/seasons/:seasonId/club" element={<ClubPage />} />
+        <Route path="/seasons/:seasonId/news" element={<NewsPage />} />
         <Route path="/seasons/:seasonId/statistics" element={<StatisticsPage />} />
         <Route path="/seasons/:seasonId/cup" element={<CupPage />} />
         <Route path="/seasons/:seasonId/europe" element={<EuropePage />} />
+        <Route path="/seasons/:seasonId/cups" element={<DomesticCupsPage />} />
+        <Route path="/seasons/:seasonId/matches/:matchId" element={<MatchDetailPage />} />
+        <Route path="/seasons/:seasonId/players/:playerId" element={<PlayerSeasonPage />} />
         <Route path="/seasons/:seasonId/career" element={<CareerPage />} />
+        <Route path="/seasons/:seasonId/history" element={<HistoryPage />} />
+        <Route path="/seasons/:seasonId/opponent" element={<OpponentPage />} />
         <Route path="/seasons/:seasonId/transfers" element={<TransferMarketPage />} />
         <Route
           path="/seasons/:seasonId/transfers/offers"

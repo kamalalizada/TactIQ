@@ -49,9 +49,10 @@ public class EuropeService(
         Guid seasonId,
         IReadOnlyDictionary<string, IReadOnlyList<Guid>> rankingByCountry,
         IReadOnlyDictionary<Guid, (string Country, double Strength)> clubs,
-        Random random)
+        Random random,
+        IReadOnlyDictionary<string, Guid>? cupWinners = null)
     {
-        var picked = EuropeanAllocation.Pick(rankingByCountry);
+        var picked = EuropeanAllocation.Pick(rankingByCountry, cupWinners);
         var competitions = new List<Competition>();
 
         foreach (var kind in Kinds)
@@ -159,8 +160,10 @@ public class EuropeService(
             // have played its last one live. It is moved on all the same.
             if (due.Count == 0)
             {
-                await AdvanceAsync(competition, season, ct);
-                await db.SaveChangesAsync(ct);
+                // Most such nights move nothing on, and saving would only
+                // walk every tracked player looking for changes.
+                if (await AdvanceAsync(competition, season, ct))
+                    await db.SaveChangesAsync(ct);
                 continue;
             }
 
@@ -175,7 +178,7 @@ public class EuropeService(
                     continue;
                 }
 
-                SeasonService.ApplyResult(match, matchEngine.SimulateInstant(match.HomeTeam, match.AwayTeam));
+                SeasonService.ApplyResult(match, matchEngine.SimulateInstant(match.HomeTeam, match.AwayTeam, season.UserTeamId));
                 simulated.Add(match);
             }
 
@@ -198,18 +201,18 @@ public class EuropeService(
     /// <summary>
     /// Moves a competition on once every match of its current round is in:
     /// the league phase becomes a play-off, each knockout round the next, and
-    /// the final a winner.
+    /// the final a winner. Says whether it moved anything on.
     /// </summary>
-    private async Task AdvanceAsync(Competition competition, Season season, CancellationToken ct)
+    private async Task<bool> AdvanceAsync(Competition competition, Season season, CancellationToken ct)
     {
         if (competition.CurrentRound is not { } round || competition.IsFinished)
-            return;
+            return false;
 
         // Cheap checks first: most nights leave the round unfinished.
         var roundExists = await db.Matches.AnyAsync(m => m.CompetitionId == competition.Id && m.Round == round, ct);
         var roundOpen = await db.Matches.AnyAsync(m => m.CompetitionId == competition.Id && m.Round == round && !m.IsPlayed, ct);
         if (!roundExists || roundOpen)
-            return;
+            return false;
 
         var matches = await db.Matches
             .Include(m => m.HomeTeam).ThenInclude(t => t.Players)
@@ -219,7 +222,7 @@ public class EuropeService(
 
         var current = matches.Where(m => m.Round == round).ToList();
         if (current.Count == 0 || current.Any(m => !m.IsPlayed))
-            return;
+            return false;
 
         var entries = await db.CompetitionEntries
             .Where(e => e.CompetitionId == competition.Id)
@@ -241,7 +244,7 @@ public class EuropeService(
             var playoffs = KnockoutBracket.Playoffs(ranked);
             CreateRound(competition, CupRound.KnockoutPlayoff, "P", playoffs, seasonLength);
             competition.CurrentRound = CupRound.KnockoutPlayoff;
-            return;
+            return true;
         }
 
         CupRules.SettleLevelTies(current, _random);
@@ -268,7 +271,7 @@ public class EuropeService(
 
             // Both finalists are paid; only the winner gets the larger figure.
             await PayAsync(competition, round, current.SelectMany(m => new[] { m.HomeTeamId, m.AwayTeamId }).Distinct().ToList(), ct);
-            return;
+            return true;
         }
 
         await PayAsync(competition, round, winners, ct);
@@ -292,6 +295,8 @@ public class EuropeService(
 
         CreateRound(competition, next, "K", pairs, seasonLength);
         competition.CurrentRound = next;
+
+        return true;
     }
 
     /// <summary>
@@ -367,16 +372,12 @@ public class EuropeService(
     private Task PayAsync(Competition competition, CupRound round, IReadOnlyCollection<Guid> clubs, CancellationToken ct) =>
         new SeasonPayout(db, standingsCalculator).PayCupRoundAsync(competition, round, clubs, ct);
 
-    /// <summary>The longest league's length: the European final is played in its last week.</summary>
-    public async Task<int> SeasonLengthAsync(Guid seasonId, CancellationToken ct)
-    {
-        var sizes = await db.Competitions
+    /// <summary>The season's length: the European final is played in its last week.</summary>
+    public async Task<int> SeasonLengthAsync(Guid seasonId, CancellationToken ct) =>
+        SeasonCalendar.Length(await db.Competitions
+            .AsNoTracking()
             .Where(c => c.SeasonId == seasonId && c.Kind == CompetitionKind.League)
-            .Select(c => c.TeamCount)
-            .ToListAsync(ct);
-
-        return sizes.Count == 0 ? 0 : sizes.Max(n => 2 * (n - 1));
-    }
+            .ToListAsync(ct));
 
     public async Task<IReadOnlyList<EuropeOverviewDto>> GetOverviewAsync(
         string userId, Guid seasonId, CancellationToken ct = default)
@@ -461,7 +462,10 @@ public class EuropeService(
                         && m.WeekNumber == week
                         && (m.HomeTeamId == club || m.AwayTeamId == club)
                         // The old post-season cup numbers its legs, not weeks.
-                        && (m.Competition.Kind == CompetitionKind.League || Kinds.Contains(m.Competition.Kind))
+                        && (m.Competition.Kind == CompetitionKind.League
+                            || m.Competition.Kind == CompetitionKind.DomesticCup
+                            || m.Competition.Kind == CompetitionKind.PromotionPlayoff
+                            || Kinds.Contains(m.Competition.Kind))
                         && (m.Competition.Kind == CompetitionKind.League || m.Round != CupRound.GroupStage))
             .OrderBy(m => m.Day)
             .ToListAsync(ct);
@@ -474,7 +478,7 @@ public class EuropeService(
         var season = await db.Seasons.AsNoTracking().FirstOrDefaultAsync(s => s.Id == seasonId, ct);
 
         if (season is null || season.UserId != userId)
-            throw new KeyNotFoundException($"Season {seasonId} was not found.");
+            throw new KeyNotFoundException("Mövsüm tapılmadı.");
 
         return season;
     }

@@ -9,9 +9,10 @@ import { seasonApi } from '@/api/endpoints'
 import { Shell } from '@/components/Shell'
 import { ErrorNote } from '@/components/States'
 import { GameMode } from '@/types'
+import { Icon } from '@/components/ui/Icon'
 
 const schema = z.object({
-  seasonName: z.string().min(1, 'Season name is required').max(120, 'That name is too long'),
+  seasonName: z.string().min(1, 'Mövsümün adını yazın.').max(120, 'Ad çox uzundur.'),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -19,17 +20,17 @@ type FormValues = z.infer<typeof schema>
 const MODES = [
   {
     value: GameMode.GodMode,
-    icon: '👁',
-    title: 'God Mode',
-    hint: 'Simulate the league and watch results.',
+    icon: 'eye',
+    title: 'Tanrı Rejimi',
+    hint: 'Bütün liqaları simulyasiya edin və nəticələri izləyin.',
     note: null,
   },
   {
     value: GameMode.ManagerMode,
-    icon: '🛡',
-    title: 'Manager Mode',
-    hint: 'Control one team during live matches.',
-    note: 'Your team will be randomly assigned.',
+    icon: 'teams',
+    title: 'Menecer Rejimi',
+    hint: 'Bir klubu idarə edin: heyət, taktika, canlı matçlar və transferlər.',
+    note: 'Klubunuzu növbəti addımda seçəcəksiniz.',
   },
 ] as const
 
@@ -66,7 +67,7 @@ export function NewLeaguePage() {
   return (
     <Shell>
       <div className="mx-auto max-w-2xl">
-        <h2 className="mb-5 text-xl font-bold tracking-tight">Create New League</h2>
+        <h2 className="page-title mb-6">Yeni mövsüm</h2>
 
         <form
           className="space-y-6 rounded-lg border border-line bg-panel p-6"
@@ -75,12 +76,12 @@ export function NewLeaguePage() {
         >
           <div>
             <label className="mb-1.5 block text-xs text-muted" htmlFor="seasonName">
-              Season Name
+              Mövsümün adı
             </label>
             <input
               id="seasonName"
               className="field"
-              placeholder="e.g. Premier League 2026/27"
+              placeholder="məsələn, Karyera 2026/27"
               aria-invalid={Boolean(form.formState.errors.seasonName)}
               {...form.register('seasonName')}
             />
@@ -90,8 +91,8 @@ export function NewLeaguePage() {
           </div>
 
           <div>
-            <span className="mb-2 block text-xs text-muted">Game Mode</span>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <span className="mb-2 block text-xs text-muted">Oyun rejimi</span>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {MODES.map((option) => {
                 const isActive = gameMode === option.value
 
@@ -113,7 +114,7 @@ export function NewLeaguePage() {
                         isActive ? 'bg-win/15' : 'bg-accent/15'
                       }`}
                     >
-                      {option.icon}
+                      <Icon name={option.icon} size={22} />
                     </span>
                     <span className="block font-semibold">{option.title}</span>
                     <span className="mt-1 block text-xs leading-relaxed text-muted">
@@ -134,7 +135,7 @@ export function NewLeaguePage() {
           {create.isError && <ErrorNote error={create.error} />}
 
           <button type="submit" className="btn-primary w-full" disabled={create.isPending}>
-            {create.isPending ? 'Creating…' : 'Create League'}
+            {create.isPending ? 'Yaradılır…' : 'Mövsümü yarat'}
           </button>
         </form>
       </div>

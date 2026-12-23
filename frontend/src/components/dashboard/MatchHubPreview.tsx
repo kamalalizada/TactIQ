@@ -5,6 +5,7 @@ import { seasonApi } from '@/api/endpoints'
 import { EmptyNote } from '@/components/States'
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import type { Match } from '@/types'
+import { Icon } from '@/components/ui/Icon'
 
 /**
  * The next match the manager has to play, with how the two sides have fared
@@ -25,7 +26,7 @@ export function MatchHubPreview({
 
   return (
     <section className="glass-card flex flex-1 flex-col">
-      <h3 className="mb-3 text-sm font-semibold">Match Hub Preview</h3>
+      <h3 className="mb-3 card-title">Növbəti matç</h3>
 
       {!match ? (
         <>
@@ -80,14 +81,22 @@ export function MatchHubPreview({
           </div>
 
           <Link
-            to={`/matches/${match.id}/live`}
-            className="gradient-btn mt-4 w-full flex-col gap-0.5"
+            to={`/seasons/${seasonId}/opponent`}
+            className="mt-4 block rounded-lg border border-line py-2 text-center text-sm font-semibold text-muted transition-colors hover:border-accent hover:text-ink"
           >
-            <span className="text-base">OYNA</span>
-            <span className="text-[0.65rem] font-normal normal-case opacity-90">
-              Həftəni simulyasiya etmək üçün əvvəlcə matçınızı oynayın
-            </span>
+            Rəqib haqqında hesabat
           </Link>
+
+          <Link
+            to={`/matches/${match.id}/live`}
+            className="gradient-btn mt-2 w-full gap-2 text-base"
+          >
+            <Icon name="play" size={16} />
+            Matçı oyna
+          </Link>
+          <p className="mt-2 text-center text-xs text-muted">
+            Həftəni simulyasiya etmək üçün əvvəlcə matçınızı oynayın.
+          </p>
 
         </>
       )}

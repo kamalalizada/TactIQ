@@ -4,6 +4,8 @@ import { EmptyNote } from '@/components/States'
 import { PositionBadge } from '@/components/ui/Badge'
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { Position, ROLE_LABELS, type Player, type Team } from '@/types'
+import { injuryText } from '@/lib/injury'
+import { Icon } from '@/components/ui/Icon'
 
 const POSITION_ORDER: Position[] = [Position.GK, Position.DEF, Position.MID, Position.FWD]
 
@@ -25,8 +27,8 @@ export function ClubHub({
   if (!team) {
     return (
       <section className="glass-card">
-        <h3 className="mb-2 text-sm font-semibold">Club Hub</h3>
-        <EmptyNote>God Mode-da idarə etdiyiniz komanda yoxdur.</EmptyNote>
+        <h3 className="mb-2 card-title">Klub</h3>
+        <EmptyNote>Tanrı rejimində idarə etdiyiniz klub yoxdur.</EmptyNote>
       </section>
     )
   }
@@ -37,7 +39,7 @@ export function ClubHub({
     <section className="glass-card flex min-h-0 flex-col">
       <header className="mb-3 flex items-center gap-2">
         <TeamCrest name={team.name} logoUrl={team.logoUrl} size="sm" />
-        <h3 className="truncate text-sm font-semibold">{team.name} Club Hub</h3>
+        <h3 className="truncate card-title">{team.name}</h3>
       </header>
 
       <div className="mb-2 flex items-baseline justify-between">
@@ -51,11 +53,11 @@ export function ClubHub({
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-panel text-[0.65rem] text-muted uppercase">
             <tr>
-              <th className="py-1.5 pr-2 text-left font-medium">Player</th>
-              <th className="px-1 py-1.5 text-center font-medium">Ban</th>
-              <th className="px-1 py-1.5 text-center font-medium">Inj</th>
+              <th className="py-1.5 pr-2 text-left font-medium">Oyunçu</th>
+              <th className="px-1 py-1.5 text-center font-medium" title="Cəzalı matçlar">Cəza</th>
+              <th className="px-1 py-1.5 text-center font-medium" title="Zədəli matçlar">Zədə</th>
               <th className="px-2 py-1.5 text-right font-medium">OVR</th>
-              <th className="px-2 py-1.5 text-left font-medium">Condition</th>
+              <th className="px-2 py-1.5 text-left font-medium">Kondisiya</th>
             </tr>
           </thead>
           <tbody>
@@ -99,8 +101,8 @@ function SquadRow({ player }: { player: Player }) {
 
       <td className="px-1 text-center">
         {player.matchesInjured > 0 ? (
-          <span title={`${player.matchesInjured} matç zədəli`} className="text-loss">
-            ✚
+          <span title={injuryText(player)} className="inline-flex text-loss">
+            <Icon name="cross" size={12} />
           </span>
         ) : (
           <span className="text-muted/30">–</span>

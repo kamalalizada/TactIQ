@@ -54,7 +54,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label="Bağla"
             className="text-muted transition-colors hover:text-ink"
           >
             ✕

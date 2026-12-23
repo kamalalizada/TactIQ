@@ -5,7 +5,10 @@ using Microsoft.Extensions.DependencyInjection;
 using TactIQ.Application.Abstractions;
 using TactIQ.Application.Careers;
 using TactIQ.Application.Cup;
+using TactIQ.Application.DomesticCups;
 using TactIQ.Application.Europe;
+using TactIQ.Application.Matches;
+using TactIQ.Application.News;
 using TactIQ.Application.Seasons;
 using TactIQ.Application.Transfers;
 using TactIQ.Application.Scheduling;
@@ -24,8 +27,15 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        // Split queries: a match is loaded with both squads and its events,
+        // and as one query that is a cartesian product of the three: some
+        // twenty-five times twenty-five times the events, per match. Split,
+        // each collection comes back once. A simulated week ran three times
+        // faster for it.
         services.AddDbContext<AppDbContext>(options =>
-            options.UseNpgsql(configuration.GetConnectionString("Default")));
+            options.UseNpgsql(
+                configuration.GetConnectionString("Default"),
+                npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
@@ -53,6 +63,14 @@ public static class DependencyInjection
         services.AddScoped<ISeasonService, SeasonService>();
         services.AddScoped<ICupService, CupService>();
         services.AddScoped<IEuropeService, EuropeService>();
+        services.AddScoped<IDomesticCupService, DomesticCupService>();
+        services.AddScoped<IClubOfficeService, ClubOfficeService>();
+        services.AddScoped<INewsService, NewsService>();
+        services.AddScoped<ILoanService, LoanService>();
+        services.AddScoped<TactIQ.Application.Scouting.IScoutingService, TactIQ.Application.Scouting.ScoutingService>();
+        services.AddScoped<TactIQ.Application.Opponents.IOpponentReportService, TactIQ.Application.Opponents.OpponentReportService>();
+        services.AddScoped<IMatchDetailService, MatchDetailService>();
+        services.AddScoped<IPlayerSeasonService, PlayerSeasonService>();
         services.AddScoped<ITransferService, TransferService>();
         services.AddScoped<ICareerService, CareerService>();
 

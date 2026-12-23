@@ -1,3 +1,4 @@
+using TactIQ.Application.Seasons;
 using TactIQ.Application.Seeding;
 using TactIQ.Application.Simulation;
 using TactIQ.Domain.Entities;
@@ -40,6 +41,11 @@ public class LiveMatchSession
         var userIsHome = HomeTeam.Id == userTeamId;
         _home = engine.CreateSide(HomeTeam, isHome: true, userIsHome ? style : TacticalStyle.Balanced);
         _away = engine.CreateSide(AwayTeam, isHome: false, userIsHome ? TacticalStyle.Balanced : style);
+
+        // The other bench is run by the computer, the same manager every
+        // match the player is not in has.
+        var (user, opponent) = userIsHome ? (_home, _away) : (_away, _home);
+        engine.HandToComputer(opponent, user);
     }
 
     public Guid MatchId { get; }
@@ -59,7 +65,10 @@ public class LiveMatchSession
 
     public TacticalStyle UserStyle { get; private set; }
     public string UserFormation { get; private set; }
-    public int SubstitutionsUsed { get; private set; }
+    public int SubstitutionsUsed => UserSide.SubstitutionsUsed;
+
+    /// <summary>The match's numbers, set at the final whistle.</summary>
+    public MatchStatistics? Statistics { get; private set; }
 
     private static readonly TimeSpan AbandonedAfter = TimeSpan.FromMinutes(10);
     private DateTime _pausedAt;
@@ -87,6 +96,17 @@ public class LiveMatchSession
         {
             UserStyle = style;
             UserSide.Style = style;
+        }
+    }
+
+    /// <summary>Changes the managed side's instructions for the rest of this match.</summary>
+    public void ApplyInstructions(TeamInstructionsDto instructions)
+    {
+        lock (_gate)
+        {
+            var updated = UserSide.Instructions.Copy();
+            instructions.ApplyTo(updated);
+            UserSide.Instructions = updated;
         }
     }
 
@@ -118,65 +138,90 @@ public class LiveMatchSession
         }
 
         while (Status != LiveMatchStatus.Finished)
+        {
+            // Skipping to the end skips the dressing room too.
+            lock (_gate)
+                if (Status == LiveMatchStatus.HalfTime)
+                    Status = LiveMatchStatus.Running;
+
             produced.AddRange(Tick());
+        }
 
         return produced;
+    }
+
+    /// <summary>How long the dressing room waits for the manager at 1x before play goes on without a word.</summary>
+    public static readonly TimeSpan HalfTimeWait = TimeSpan.FromSeconds(15);
+
+    private DateTime _halfTimeAt;
+    private TalkTone? _talk;
+    private int? _talkPercent;
+
+    /// <summary>The manager's half-time talk. Only while the match stands at half-time.</summary>
+    public bool TryTalk(TalkTone tone, out string error)
+    {
+        lock (_gate)
+        {
+            if (Status != LiveMatchStatus.HalfTime)
+            {
+                error = "Komanda ilə yalnız fasilədə danışmaq olar.";
+                return false;
+            }
+
+            var side = UserSide;
+            var opponent = UserIsHome ? _away : _home;
+            _talkPercent = Simulation.HalfTimeTalk.Give(side, tone, side.Goals, opponent.Goals);
+            _talk = tone;
+            Status = LiveMatchStatus.Running;
+            error = "";
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Whether the dressing room has waited long enough, and if so sends the
+    /// side out without a talk. Waits less at a higher speed.
+    /// </summary>
+    public bool ResumeAfterHalfTimeIfDue(DateTime now)
+    {
+        lock (_gate)
+        {
+            if (Status != LiveMatchStatus.HalfTime
+                || now - _halfTimeAt < HalfTimeWait / SpeedMultiplier)
+                return false;
+
+            Status = LiveMatchStatus.Running;
+            return true;
+        }
     }
 
     public bool TrySubstitute(Guid playerOutId, Guid playerInId, out string error)
     {
         lock (_gate)
         {
-            if (SubstitutionsUsed >= SquadRules.MaxSubstitutions)
-            {
-                error = $"All {SquadRules.MaxSubstitutions} substitutions have been used.";
-                return false;
-            }
-
             var side = UserSide;
             var outgoing = side.Players.FirstOrDefault(p => p.Id == playerOutId);
             var incoming = side.Players.FirstOrDefault(p => p.Id == playerInId);
 
             if (outgoing is null || incoming is null)
             {
-                error = "Both players must belong to your team.";
-                return false;
-            }
-
-            if (!outgoing.OnPitch)
-            {
-                error = "The outgoing player is not on the pitch.";
-                return false;
-            }
-
-            if (incoming.OnPitch)
-            {
-                error = "The incoming player is already on the pitch.";
-                return false;
-            }
-
-            if (incoming.SentOff || incoming.Injured)
-            {
-                error = "That player cannot come on.";
+                error = "Hər iki oyunçu sizin komandanızdan olmalıdır.";
                 return false;
             }
 
             // Only the live side changes: the saved line-up is the manager's
             // standing selection and must survive a substitution made during a
             // single match.
-            outgoing.OnPitch = false;
-            incoming.OnPitch = true;
-
-            SubstitutionsUsed++;
+            if (!side.TrySubstitute(outgoing, incoming, Minute, out error))
+                return false;
 
             _events.Add(new LiveEventDto(
                 Minute,
                 MatchEventType.Substitution,
                 side.Team.Id,
-                $"{incoming.Name} replaces {outgoing.Name}",
+                Commentary.SubstitutionLine(incoming, outgoing, side.Team.Name),
                 incoming.Id));
 
-            error = string.Empty;
             return true;
         }
     }
@@ -191,14 +236,24 @@ public class LiveMatchSession
 
             Minute++;
 
-            var produced = _engine.PlayMinute(_home, _away, Minute)
+            var moments = new List<PlayMoment>();
+            var produced = _engine.PlayMinute(_home, _away, Minute, moments)
                 .Select(e => new LiveEventDto(e.Minute, e.EventType, e.TeamId, e.Description, e.PlayerId, e.AssistPlayerId))
                 .ToList();
 
             _events.AddRange(produced);
+            _moments = moments;
 
             if (Minute >= EngineConstants.RegularTimeMinutes)
+            {
                 Status = LiveMatchStatus.Finished;
+                Statistics = _engine.FinalWhistle(_home, _away);
+            }
+            else if (Minute == HalfTimeTalk.Minute)
+            {
+                Status = LiveMatchStatus.HalfTime;
+                _halfTimeAt = DateTime.UtcNow;
+            }
 
             return produced;
         }
@@ -235,6 +290,32 @@ public class LiveMatchSession
             return Status == LiveMatchStatus.Paused && now - _pausedAt >= AbandonedAfter;
     }
 
+    private IReadOnlyList<PlayMoment> _moments = [];
+
+    /// <summary>xG from which a chance is worth stopping the clock for.</summary>
+    public const double BigChanceXg = 0.3;
+
+    /// <summary>
+    /// Whether the minute just played held something worth a pause to watch:
+    /// a goal, a penalty or a big chance.
+    /// </summary>
+    public bool LastMinuteWasBig
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _moments.SelectMany(m => m.Steps).Any(s =>
+                    s.Kind is PlayStepKind.Penalty or PlayStepKind.OwnGoal
+                    || s.Outcome == ShotOutcome.Goal
+                    || (s.Kind == PlayStepKind.Shot && s.Xg >= BigChanceXg));
+            }
+        }
+    }
+
+    private static List<PitchPlayerDto> Pitch(MatchSide side) =>
+        side.OnPitch.Select(p => new PitchPlayerDto(p.Id, p.Name, p.ShirtNumber, p.PlayedRole)).ToList();
+
     public LiveStateDto Snapshot()
     {
         lock (_gate)
@@ -269,9 +350,30 @@ public class LiveMatchSession
                         p.OnPitch,
                         p.SentOff,
                         p.Injured,
-                        p.YellowCards))
+                        p.YellowCards,
+                        p.SubbedOff,
+                        p.Source.Form,
+                        p.Source.Morale))
                     .ToList(),
-                _events.ToList());
+                _events.ToList(),
+                _home.Stats,
+                _away.Stats,
+                LaneShares.All.Select(lane => new LaneDuelDto(
+                    lane,
+                    Math.Round(AttackResolver.Pressure(_home, _away, lane) * 100),
+                    Math.Round(AttackResolver.Pressure(_away, _home, lane) * 100)))
+                    .ToList(),
+                Pitch(_home),
+                Pitch(_away),
+                _moments,
+                TeamInstructionsDto.From(UserSide.Instructions),
+                Status == LiveMatchStatus.HalfTime
+                    ? Enum.GetValues<TalkTone>()
+                        .Select(t => new TalkOptionDto(t, Simulation.HalfTimeTalk.Label(t), Simulation.HalfTimeTalk.Hint(t)))
+                        .ToList()
+                    : [],
+                _talk,
+                _talkPercent);
         }
     }
 }

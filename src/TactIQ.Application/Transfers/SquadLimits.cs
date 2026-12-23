@@ -62,7 +62,7 @@ public static class SquadLimits
 
     /// <summary>Why this club cannot sign anyone else, or null if it can.</summary>
     public static string? WhyCannotBuy(Team club) =>
-        club.Players.Count >= MaximumSquad
+        club.Players.Count + club.PlayersOnLoan >= MaximumSquad
             ? $"Heyətdə {MaximumSquad} oyunçudan çox ola bilməz."
             : null;
 

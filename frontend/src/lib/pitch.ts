@@ -133,10 +133,18 @@ const FAN = 19
  */
 export function presetSpots(formation: string, ids: string[]): Record<string, Spot> {
   const slots = FORMATION_SLOTS[formation] ?? FORMATION_SLOTS['4-4-2']
+  return roleSpots(ids.map((id, index) => ({ id, role: slots[index] ?? PlayerRole.CM })))
+}
+
+/**
+ * Lays players out by the job each is doing, whatever the shape is called:
+ * the live pitch uses it, since a substitution or a red card can leave a side
+ * in no preset shape at all.
+ */
+export function roleSpots(players: { id: string; role: Role }[]): Record<string, Spot> {
   const groups = new Map<Role, string[]>()
 
-  ids.forEach((id, index) => {
-    const role = slots[index] ?? PlayerRole.CM
+  players.forEach(({ id, role }) => {
     groups.set(role, [...(groups.get(role) ?? []), id])
   })
 

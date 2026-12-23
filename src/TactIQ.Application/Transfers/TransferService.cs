@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TactIQ.Application.Abstractions;
+using TactIQ.Application.Finances;
+using TactIQ.Application.Scouting;
 using TactIQ.Domain.Entities;
 using TactIQ.Domain.Enums;
 
@@ -40,8 +42,11 @@ public class TransferService(IAppDbContext db) : ITransferService
         if (query.Position is { } position)
             players = players.Where(p => p.Position == position);
 
+        // The manager filters on the rating he sees, which for a player no scout
+        // has watched is an estimate up to a few points either side; the
+        // database is asked wide and the list narrowed once it is priced.
         if (query.MinOverall is { } minOverall)
-            players = players.Where(p => p.Overall >= minOverall);
+            players = players.Where(p => p.Overall >= minOverall - Scouting.Scouting.OverallError);
 
         if (query.MaxAge is { } maxAge)
             players = players.Where(p => p.Age <= maxAge);
@@ -93,10 +98,12 @@ public class TransferService(IAppDbContext db) : ITransferService
 
         var bidOn = await PendingOfferPlayerIdsAsync(seasonId, club.Id, ct);
         var squads = await SellingSquadsAsync(seasonId, ct);
+        var lens = await ScoutingLens.ForAsync(db, season, ct);
 
         return found
-            .Select(p => ToMarketDto(p, club, bidOn.Contains(p.Id), squads))
+            .Select(p => ToMarketDto(p, club, bidOn.Contains(p.Id), squads, lens))
             .Where(dto => query.MaxPrice is not { } maxPrice || dto.Value <= maxPrice)
+            .Where(dto => query.MinOverall is not { } least || dto.Overall >= least)
             .OrderByDescending(dto => dto.Overall)
             .Take(take)
             .ToList();
@@ -111,11 +118,12 @@ public class TransferService(IAppDbContext db) : ITransferService
         var offers = await db.TransferOffers
             .AsNoTracking()
             .Include(o => o.Player)
+            .ThenInclude(p => p.Team)
             .Where(o => o.SeasonId == seasonId && (o.FromTeamId == club.Id || o.ToTeamId == club.Id))
             .OrderByDescending(o => o.CreatedAt)
             .ToListAsync(ct);
 
-        return await ToOfferDtosAsync(offers, club.Id, ct);
+        return await ToOfferDtosAsync(offers, club.Id, ct, await ScoutingLens.ForAsync(db, season, ct));
     }
 
     public async Task<IReadOnlyList<TransferDto>> GetHistoryAsync(
@@ -129,7 +137,7 @@ public class TransferService(IAppDbContext db) : ITransferService
             .OrderByDescending(t => t.CompletedAt)
             .Select(t => new TransferDto(
                 t.Id, t.PlayerId, t.PlayerName, t.FromTeamName, t.ToTeamName,
-                t.Amount, t.Week, t.Window, t.CompletedAt))
+                t.Amount, t.Week, t.Window, t.CompletedAt, t.Year, t.IsLoan))
             .ToListAsync(ct);
     }
 
@@ -152,6 +160,9 @@ public class TransferService(IAppDbContext db) : ITransferService
 
         if (player.TeamId == buyer.Id)
             throw new InvalidOperationException("Bu oyunçu artıq sizin klubunuzdadır.");
+
+        if (player.IsOnLoan)
+            throw new InvalidOperationException("Oyunçu icarədədir, onu bu mövsüm almaq olmaz.");
 
         if (request.Amount > buyer.Budget)
             throw new InvalidOperationException("Büdcəniz bu təklif üçün kifayət etmir.");
@@ -281,14 +292,25 @@ public class TransferService(IAppDbContext db) : ITransferService
     private async Task CompleteAsync(
         TransferOffer offer, Player player, Season season, CancellationToken ct)
     {
+        // Only the club he plays for and belongs to can sell him: a player
+        // away on loan, or one borrowed, would go home at the summer and leave
+        // the money behind.
+        if (player.IsOnLoan)
+            throw new InvalidOperationException("Oyunçu icarədədir, onu satmaq olmaz.");
+        if (player.TeamId != offer.FromTeamId)
+            throw new InvalidOperationException("Oyunçu artıq bu klubda deyil.");
+
         var seller = await db.Teams.FirstAsync(t => t.Id == offer.FromTeamId, ct);
         var buyer = await db.Teams.FirstAsync(t => t.Id == offer.ToTeamId, ct);
 
         seller.Budget += offer.Amount;
         buyer.Budget -= offer.Amount;
+        seller.Ledger.Sales += offer.Amount;
+        buyer.Ledger.Purchases += offer.Amount;
 
         player.TeamId = buyer.Id;
         player.LeaveLineup();
+        Contracts.Sign(player, buyer.LeagueKey);
 
         var totalWeeks = await LeagueLengthAsync(season.Id, ct);
 
@@ -304,6 +326,7 @@ public class TransferService(IAppDbContext db) : ITransferService
             ToTeamName = buyer.Name,
             Amount = offer.Amount,
             Week = season.CurrentWeek,
+            Year = season.Year,
             Window = TransferWindowRules.At(season.CurrentWeek, totalWeeks),
             CompletedAt = DateTime.UtcNow
         });
@@ -343,37 +366,59 @@ public class TransferService(IAppDbContext db) : ITransferService
     /// measured against. A save always has a domestic league; a cup does not
     /// have weeks in the same sense.
     /// </summary>
-    private async Task<int> LeagueLengthAsync(Guid seasonId, CancellationToken ct)
-    {
-        var teamCount = await db.Competitions
-            .AsNoTracking()
-            .Where(c => c.SeasonId == seasonId && c.Kind == CompetitionKind.League)
-            .Select(c => c.TeamCount)
-            .FirstOrDefaultAsync(ct);
-
-        return teamCount > 1 ? 2 * (teamCount - 1) : 0;
-    }
+    private Task<int> LeagueLengthAsync(Guid seasonId, CancellationToken ct) =>
+        // The season's length, play-off weeks included, as the computer
+        // clubs' market reads it.
+        Europe.SeasonCalendar.LengthAsync(db, seasonId, ct);
 
     private static MarketPlayerDto ToMarketDto(
-        Player player, Team buyer, bool hasPendingOffer, IReadOnlyDictionary<Guid, SquadShape> squads)
+        Player player, Team buyer, bool hasPendingOffer, IReadOnlyDictionary<Guid, SquadShape> squads,
+        ScoutingLens lens)
     {
         var value = PlayerValuation.Of(player);
+        var seen = lens.Show(player, player.Team);
 
         // A player can be looked at even when he cannot be bought, so the
         // reason travels with him rather than removing him from the list.
+        var seller = squads.GetValueOrDefault(player.TeamId);
+
         var unavailable =
-            (squads.TryGetValue(player.TeamId, out var seller)
-                ? seller.WhyCannotSell(player.Position)
-                : null)
+            (player.IsOnLoan ? "Oyunçu icarədədir." : null)
+            ?? (seller.Size > 0 ? seller.WhyCannotSell(player.Position) : null)
             ?? SquadLimits.WhyCannotBuy(buyer)
             ?? (buyer.Budget < value ? "Büdcəniz bu oyunçu üçün kifayət etmir." : null);
 
         return new MarketPlayerDto(
             player.Id, player.Name, player.Position, player.Role, player.Age, player.Nationality,
-            player.Overall, player.Pace, player.Shooting, player.Passing,
-            player.Dribbling, player.Defending, player.Physical,
+            seen.Overall, seen.Pace, seen.Shooting, seen.Passing,
+            seen.Dribbling, seen.Defending, seen.Physical,
             player.TeamId, player.Team.Name, player.Team.LogoUrl,
-            value, hasPendingOffer, unavailable);
+            value, hasPendingOffer, unavailable,
+            Wages.WeeklyFor(player, buyer.LeagueKey),
+            LoanBlock(player, buyer, seller),
+            seen.IsEstimate,
+            lens.DueWeek(player.Id));
+    }
+
+    /// <summary>
+    /// Why the manager cannot ask for him on loan, or null if he can ask. The
+    /// owning club's own answer, which turns on its squad, comes when he asks.
+    /// </summary>
+    private static string? LoanBlock(Player player, Team buyer, SquadShape seller)
+    {
+        if (player.IsOnLoan)
+            return "Oyunçu artıq icarədədir.";
+
+        if (player.Age > Loans.MaxAge)
+            return $"İcarəyə yalnız {Loans.MaxAge} yaşa qədər oyunçular verilir.";
+
+        if (seller.Size > 0 && !seller.IsReserve(player.Overall))
+            return "Klubu onu əsas heyətdə görür və icarəyə vermir.";
+
+        if (seller.Size > 0 && seller.WhyCannotSell(player.Position) is { } thin)
+            return thin;
+
+        return SquadLimits.WhyCannotBuy(buyer);
     }
 
     /// <summary>
@@ -388,7 +433,14 @@ public class TransferService(IAppDbContext db) : ITransferService
             .AsNoTracking()
             .Where(p => p.Team.SeasonId == seasonId)
             .GroupBy(p => new { p.TeamId, p.Position })
-            .Select(g => new { g.Key.TeamId, g.Key.Position, Count = g.Count() })
+            .Select(g => new
+            {
+                g.Key.TeamId,
+                g.Key.Position,
+                Count = g.Count(),
+                Total = g.Sum(p => p.Overall),
+                Best = g.Max(p => p.Overall)
+            })
             .ToListAsync(ct);
 
         return counts
@@ -397,12 +449,19 @@ public class TransferService(IAppDbContext db) : ITransferService
                 g => g.Key,
                 g => new SquadShape(
                     g.Sum(c => c.Count),
-                    g.ToDictionary(c => c.Position, c => c.Count)));
+                    g.ToDictionary(c => c.Position, c => c.Count),
+                    g.Max(c => c.Best),
+                    g.Sum(c => (double)c.Total) / Math.Max(1, g.Sum(c => c.Count))));
     }
 
     /// <summary>A club's squad reduced to the numbers the selling limits need.</summary>
-    private readonly record struct SquadShape(int Size, IReadOnlyDictionary<Position, int> ByLine)
+    private readonly record struct SquadShape(
+        int Size, IReadOnlyDictionary<Position, int> ByLine, int Best = 0, double Average = 0)
     {
+        /// <summary>The same test as <see cref="AiTransferPolicy.IsReserve"/>, from the numbers alone.</summary>
+        public bool IsReserve(int overall) =>
+            overall < Best - AiTransferPolicy.StarMargin && overall < Average;
+
         public string? WhyCannotSell(Position position)
         {
             if (Size <= SquadLimits.MinimumSquad)
@@ -433,7 +492,8 @@ public class TransferService(IAppDbContext db) : ITransferService
 
     /// <summary>Names the clubs on each offer in one pass, rather than per row.</summary>
     private async Task<IReadOnlyList<TransferOfferDto>> ToOfferDtosAsync(
-        IReadOnlyCollection<TransferOffer> offers, Guid managedClubId, CancellationToken ct)
+        IReadOnlyCollection<TransferOffer> offers, Guid managedClubId, CancellationToken ct,
+        ScoutingLens? lens = null)
     {
         if (offers.Count == 0)
             return [];
@@ -454,7 +514,9 @@ public class TransferService(IAppDbContext db) : ITransferService
                 o.PlayerId,
                 o.Player.Name,
                 o.Player.Position,
-                o.Player.Overall,
+                lens is not null && o.Player.Team is not null
+                    ? lens.Overall(o.Player, o.Player.Team)
+                    : o.Player.Overall,
                 o.Player.Age,
                 PlayerValuation.Of(o.Player),
                 o.FromTeamId,
@@ -475,7 +537,7 @@ public class TransferService(IAppDbContext db) : ITransferService
         var query = tracked ? db.Seasons : db.Seasons.AsNoTracking();
 
         return await query.FirstOrDefaultAsync(s => s.Id == seasonId && s.UserId == userId, ct)
-               ?? throw new KeyNotFoundException($"Season {seasonId} was not found.");
+               ?? throw new KeyNotFoundException("Mövsüm tapılmadı.");
     }
 
     /// <summary>

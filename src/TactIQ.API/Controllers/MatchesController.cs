@@ -21,7 +21,7 @@ public class MatchesController(ILiveMatchService live) : ControllerBase
     [HttpGet("{matchId:guid}/live")]
     public ActionResult<LiveStateDto> GetLive(Guid matchId)
     {
-        var state = live.GetState(matchId);
+        var state = live.GetState(UserId, matchId);
         return state is null ? NotFound() : Ok(state);
     }
 
@@ -38,6 +38,11 @@ public class MatchesController(ILiveMatchService live) : ControllerBase
 
     [HttpPost("{matchId:guid}/resume")]
     public ActionResult<LiveStateDto> Resume(Guid matchId) => Ok(live.SetPaused(UserId, matchId, false));
+
+    /// <summary>The manager's half-time team talk; only while the match stands at half-time.</summary>
+    [HttpPost("{matchId:guid}/talk")]
+    public ActionResult<LiveStateDto> Talk(Guid matchId, HalfTimeTalkRequest request) =>
+        Ok(live.TalkAtHalfTime(UserId, matchId, request.Tone));
 
     /// <summary>Skips the remaining minutes and settles the match immediately.</summary>
     [HttpPost("{matchId:guid}/finish")]

@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TactIQ.Application.Abstractions;
+using TactIQ.Application.Finances;
+using TactIQ.Application.Simulation;
 using TactIQ.Domain.Entities;
 using TactIQ.Domain.Enums;
 
@@ -16,8 +18,22 @@ namespace TactIQ.Application.Transfers;
 /// </summary>
 public class TransferMarketRunner(IAppDbContext db)
 {
-    /// <summary>Moves the computer's clubs will complete in one window week.</summary>
-    private const int DealsPerWeek = 4;
+    // How busy the computer's clubs are. In each pass every club gets one
+    // chance to act; the summer window runs three passes at once, since its
+    // business is done before the first match, and each winter week one.
+    private const int SummerPasses = 3;
+    private const int WinterPasses = 1;
+    private const double SummerAppetite = 0.6;
+    private const double WinterAppetite = 0.3;
+
+    /// <summary>The most a computer club signs in one window.</summary>
+    private const int SigningsPerWindow = 3;
+
+    /// <summary>
+    /// A club picks among the best few who fit, so the whole league does not
+    /// chase the same player.
+    /// </summary>
+    private const int ShortList = 3;
 
     /// <summary>Bids sent to the manager in one window week.</summary>
     private const int ApproachesPerWeek = 2;
@@ -46,49 +62,104 @@ public class TransferMarketRunner(IAppDbContext db)
 
         var window = TransferWindowRules.At(season.CurrentWeek, totalWeeks);
 
-        DoBusinessBetweenClubs(season, clubs, window, random);
+        var weeksLeft = Math.Max(1, totalWeeks - season.CurrentWeek);
+        await DoBusinessBetweenClubsAsync(season, clubs, window, weeksLeft, random, ct);
         await ApproachTheManagerAsync(season, clubs, random, ct);
 
         await db.SaveChangesAsync(ct);
     }
 
     /// <summary>
-    /// The computer's clubs trade among themselves. Each deal is a club looking
-    /// at the line it is weakest in and paying the asking price for someone who
-    /// improves it.
+    /// The computer's clubs trade among themselves. Each one that acts looks at
+    /// what it needs most — cover for a thin line, a successor for an ageing
+    /// starter, or an upgrade where its eleven is weakest — and pays the asking
+    /// price for one of the best few players who fit and whom it can afford.
+    /// A signing goes straight into the side if he is good enough, and the
+    /// club that sold him fills the gap. A club keeps the players it is built
+    /// around, a regular does not step down to a clearly weaker side, and
+    /// nobody is sold twice in one window. A club does not take on a wage it
+    /// cannot pay for the rest of the season.
+    ///
+    /// A new save's first summer is left alone: its squads are this summer's
+    /// real ones, with the window's business already done.
     /// </summary>
-    private void DoBusinessBetweenClubs(
-        Season season, List<Team> clubs, TransferWindow window, Random random)
+    private async Task DoBusinessBetweenClubsAsync(
+        Season season, List<Team> clubs, TransferWindow window, int weeksLeft, Random random, CancellationToken ct)
     {
+        if (window == TransferWindow.Summer && !await db.SeasonRecords.AnyAsync(r => r.SeasonId == season.Id, ct))
+            return;
+
         var ai = clubs.Where(c => c.Id != season.UserTeamId).ToList();
+        if (ai.Count < 2)
+            return;
 
-        for (var deal = 0; deal < DealsPerWeek && ai.Count >= 2; deal++)
+        var windowMoves = await db.Transfers
+            .Where(t => t.SeasonId == season.Id && t.Year == season.Year && t.Window == window)
+            .Select(t => new { t.ToTeamId, t.FromTeamId, t.PlayerId, t.IsLoan })
+            .ToListAsync(ct);
+
+        var signed = windowMoves.GroupBy(m => m.ToTeamId).ToDictionary(g => g.Key, g => g.Count());
+
+        // A player who has just moved is not sold on in the same window.
+        var moved = windowMoves.Select(m => m.PlayerId).ToHashSet();
+
+        if (window == TransferWindow.Summer)
         {
-            var buyer = ai[random.Next(ai.Count)];
+            var lent = windowMoves.Where(m => m.IsLoan).Select(m => m.FromTeamId).ToHashSet();
+            LendYoungsters(season, ai, lent, moved, random);
+        }
 
-            if (AiTransferPolicy.WeakestLine(buyer) is not { } line)
-                continue;
+        var (passes, appetite) = window == TransferWindow.Summer
+            ? (SummerPasses, SummerAppetite)
+            : (WinterPasses, WinterAppetite);
 
-            var spend = buyer.Budget * ShareOfBudgetPerDeal;
+        for (var pass = 0; pass < passes; pass++)
+        {
+            foreach (var buyer in ai.OrderBy(_ => random.Next()).ToList())
+            {
+                // A regular out for months cannot wait for the summer: in the
+                // winter that club always goes looking for his replacement.
+                var urgent = window == TransferWindow.Winter ? AiTransferPolicy.UrgentNeed(buyer) : null;
+                if ((urgent is null && random.NextDouble() >= appetite)
+                    || signed.GetValueOrDefault(buyer.Id) >= SigningsPerWindow)
+                    continue;
 
-            // The best player in that position the buyer can both improve on
-            // and afford, from a club that can spare him.
-            var target = ai
-                .Where(seller => seller.Id != buyer.Id)
-                .SelectMany(seller => seller.Players.Select(p => (Seller: seller, Player: p)))
-                .Where(x => x.Player.Position == line
-                            && AiTransferPolicy.Wants(x.Player, buyer)
-                            && SquadLimits.CanSell(x.Seller, x.Player)
-                            && AiTransferPolicy.AskingPrice(x.Player, x.Seller) <= spend)
-                .OrderByDescending(x => x.Player.Overall)
-                .FirstOrDefault();
+                if ((urgent ?? AiTransferPolicy.NeedOf(buyer, random)) is not { } need)
+                    continue;
 
-            if (target.Player is null)
-                continue;
+                var spend = buyer.Budget * ShareOfBudgetPerDeal;
 
-            var fee = AiTransferPolicy.BidFor(target.Player, target.Seller, buyer, random);
+                // Cheap tests first: most players fail on position or quality.
+                var shortList = ai
+                    .Where(seller => seller.Id != buyer.Id)
+                    .SelectMany(seller => seller.Players.Select(p => (Seller: seller, Player: p)))
+                    .Where(x => x.Player.Position == need.Line
+                                && x.Player.Overall >= need.MinOverall
+                                && x.Player.Age <= need.MaxAge
+                                && !moved.Contains(x.Player.Id)
+                                && !x.Player.IsOnLoan)
+                    .Where(x => !AiTransferPolicy.IsKeyPlayer(x.Player, x.Seller)
+                                && AiTransferPolicy.WouldJoin(x.Player, x.Seller, buyer)
+                                && SquadLimits.CanSell(x.Seller, x.Player)
+                                && AiTransferPolicy.AskingPrice(x.Player, x.Seller) <= spend
+                                && AiTransferPolicy.CanAffordWages(
+                                    buyer, x.Player, AiTransferPolicy.AskingPrice(x.Player, x.Seller), weeksLeft))
+                    .OrderByDescending(x => x.Player.Overall)
+                    .Take(ShortList)
+                    .ToList();
 
-            Move(season, target.Player, target.Seller, buyer, fee, window);
+                if (shortList.Count == 0)
+                    continue;
+
+                var (seller, player) = shortList[random.Next(shortList.Count)];
+                var fee = AiTransferPolicy.BidFor(player, seller, buyer, random);
+
+                Move(season, player, seller, buyer, fee, window);
+                moved.Add(player.Id);
+                ElevenPicker.PickBest(buyer);
+                ElevenPicker.PickBest(seller);
+                signed[buyer.Id] = signed.GetValueOrDefault(buyer.Id) + 1;
+            }
         }
     }
 
@@ -118,6 +189,27 @@ public class TransferMarketRunner(IAppDbContext db)
             .OrderBy(_ => random.Next())
             .ToList();
 
+        // A player who has asked to leave draws a bid every week from a club
+        // he would play for, on top of the ordinary approaches.
+        foreach (var unsettled in mine.Players
+                     .Where(p => p.HasRequestedTransfer
+                                 && !alreadyWanted.Contains(p.Id)
+                                 && !p.IsOnLoan
+                                 && SquadLimits.CanSell(mine, p))
+                     .OrderByDescending(p => p.Overall)
+                     .ToList())
+        {
+            var suitor = suitors.FirstOrDefault(c =>
+                TransferRequests.Tempts(unsettled, c)
+                && AiTransferPolicy.AskingPrice(unsettled, mine) <= c.Budget);
+
+            if (suitor is null)
+                continue;
+
+            Offer(season, mine, suitor, unsettled, random);
+            alreadyWanted.Add(unsettled.Id);
+        }
+
         var sent = 0;
 
         foreach (var suitor in suitors)
@@ -127,6 +219,7 @@ public class TransferMarketRunner(IAppDbContext db)
 
             var wanted = mine.Players
                 .Where(p => !alreadyWanted.Contains(p.Id)
+                            && !p.IsOnLoan
                             && SquadLimits.CanSell(mine, p)
                             && AiTransferPolicy.Wants(p, suitor)
                             && AiTransferPolicy.AskingPrice(p, mine) <= suitor.Budget)
@@ -136,21 +229,58 @@ public class TransferMarketRunner(IAppDbContext db)
             if (wanted is null)
                 continue;
 
-            db.TransferOffers.Add(new TransferOffer
-            {
-                Id = Guid.NewGuid(),
-                SeasonId = season.Id,
-                PlayerId = wanted.Id,
-                FromTeamId = mine.Id,
-                ToTeamId = suitor.Id,
-                Amount = AiTransferPolicy.BidFor(wanted, mine, suitor, random),
-                Status = OfferStatus.Pending,
-                WeekMade = season.CurrentWeek,
-                CreatedAt = DateTime.UtcNow
-            });
-
+            Offer(season, mine, suitor, wanted, random);
             alreadyWanted.Add(wanted.Id);
             sent++;
+        }
+    }
+
+    /// <summary>A computer club's bid for one of the manager's players, left for him to answer.</summary>
+    private void Offer(Season season, Team mine, Team suitor, Player player, Random random) =>
+        db.TransferOffers.Add(new TransferOffer
+        {
+            Id = Guid.NewGuid(),
+            SeasonId = season.Id,
+            PlayerId = player.Id,
+            FromTeamId = mine.Id,
+            ToTeamId = suitor.Id,
+            Amount = AiTransferPolicy.BidFor(player, mine, suitor, random),
+            Status = OfferStatus.Pending,
+            WeekMade = season.CurrentWeek,
+            CreatedAt = DateTime.UtcNow
+        });
+
+    /// <summary>
+    /// Each computer club may send one young reserve out for the season to a
+    /// club whose eleven he would walk into, so its youngsters play and grow
+    /// rather than sit. A club that has lent one this summer lends no more.
+    /// </summary>
+    private void LendYoungsters(
+        Season season, List<Team> ai, HashSet<Guid> lentAlready, HashSet<Guid> moved, Random random)
+    {
+        foreach (var owner in ai.OrderBy(_ => random.Next()).ToList())
+        {
+            if (lentAlready.Contains(owner.Id) || random.NextDouble() >= Loans.AiChance)
+                continue;
+
+            var youngster = owner.Players
+                .Where(p => p.Age <= Loans.AiMaxAge
+                            && p.Overall >= Loans.AiMinOverall
+                            && !p.IsStarter
+                            && !moved.Contains(p.Id)
+                            && Loans.WhyOwnerRefuses(p, owner) is null)
+                .OrderByDescending(p => p.Overall)
+                .FirstOrDefault();
+
+            if (youngster is null || Loans.Host(youngster, owner, ai, season.UserTeamId) is not { } host)
+                continue;
+
+            Loans.Lend(youngster, owner, host);
+            db.Transfers.Add(Loans.Record(season, youngster, owner, host, TransferWindow.Summer));
+            moved.Add(youngster.Id);
+            lentAlready.Add(owner.Id);
+            ElevenPicker.PickBest(host);
+            ElevenPicker.PickBest(owner);
         }
     }
 
@@ -160,12 +290,15 @@ public class TransferMarketRunner(IAppDbContext db)
     {
         seller.Budget += fee;
         buyer.Budget -= fee;
+        seller.Ledger.Sales += fee;
+        buyer.Ledger.Purchases += fee;
 
         seller.Players.Remove(player);
         buyer.Players.Add(player);
 
         player.TeamId = buyer.Id;
         player.LeaveLineup();
+        Contracts.Sign(player, buyer.LeagueKey);
 
         db.Transfers.Add(new Transfer
         {
@@ -179,6 +312,7 @@ public class TransferMarketRunner(IAppDbContext db)
             ToTeamName = buyer.Name,
             Amount = fee,
             Week = season.CurrentWeek,
+            Year = season.Year,
             Window = window,
             CompletedAt = DateTime.UtcNow
         });

@@ -15,8 +15,12 @@ public class TransferMarketRunnerTests
     /// A league of clubs of differing strength, so there is business worth
     /// doing: a strong club with money, a weak one with players it can spare.
     /// </summary>
+    /// <param name="pastSeason">
+    /// Whether the save has a season behind it. A new save's first summer is
+    /// left alone, since its squads are that summer's real ones.
+    /// </param>
     private static (TestDbContext Db, Season Season, List<Team> Clubs) League(
-        int week = 0, bool withManager = true)
+        int week = 0, bool withManager = true, bool pastSeason = true)
     {
         var db = TestDbContext.Create();
 
@@ -45,12 +49,18 @@ public class TransferMarketRunnerTests
                 Formation = "4-4-2"
             };
 
+            // A 4-4-2: the first players in each line start, in the shape's
+            // roles, and the rest cover the same jobs from the bench.
             var layout = new[]
             {
-                (Position.GK, 3), (Position.DEF, 7), (Position.MID, 6), (Position.FWD, 5)
+                (Position.GK, 3, new[] { PlayerRole.GK }, 1),
+                (Position.DEF, 7, new[] { PlayerRole.LB, PlayerRole.CB, PlayerRole.CB, PlayerRole.RB }, 4),
+                (Position.MID, 6, new[] { PlayerRole.LM, PlayerRole.CM, PlayerRole.CM, PlayerRole.RM }, 4),
+                (Position.FWD, 5, new[] { PlayerRole.ST, PlayerRole.ST }, 2)
             };
 
-            foreach (var (position, count) in layout)
+            var slot = 1;
+            foreach (var (position, count, roles, starters) in layout)
             {
                 for (var n = 0; n < count; n++)
                     club.Players.Add(new Player
@@ -59,14 +69,15 @@ public class TransferMarketRunnerTests
                         TeamId = club.Id,
                         Name = $"K{i} {position}{n}",
                         Position = position,
-                        Role = position == Position.GK ? PlayerRole.GK : PlayerRole.CM,
+                        Role = roles[n % roles.Length],
                         ShirtNumber = club.Players.Count + 1,
                         Age = 25,
                         Nationality = "Test",
                         Overall = level - n,
                         Pace = 70, Shooting = 70, Passing = 70,
                         Dribbling = 70, Defending = 70, Physical = 70,
-                        IsStarter = n == 0
+                        IsStarter = n < starters,
+                        LineupSlot = n < starters ? slot++ : 0
                     });
             }
 
@@ -78,6 +89,15 @@ public class TransferMarketRunnerTests
 
         db.Seasons.Add(season);
         db.Teams.AddRange(clubs);
+        if (pastSeason)
+            db.SeasonRecords.Add(new SeasonRecord
+            {
+                Id = Guid.NewGuid(),
+                SeasonId = season.Id,
+                Year = 2026,
+                CompetitionName = "Liqa",
+                RecordedAt = DateTime.UtcNow
+            });
         db.Competitions.Add(new Competition
         {
             Id = Guid.NewGuid(),
@@ -104,6 +124,31 @@ public class TransferMarketRunnerTests
         Assert.NotEmpty(await db.Transfers.ToListAsync());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public async Task InTheWinterAClubReplacesARegularOutForMonths(int seed)
+    {
+        var (db, season, clubs) = League(week: TransferWindowRules.WinterOpensAt(TotalWeeks));
+        using var _db = db;
+        var club = clubs[3];
+        var injured = club.Players.Single(p => p.Name == "K3 DEF0");
+        injured.MatchesInjured = 12;
+        // No deputy close enough: the bench defenders are far below him.
+        foreach (var deputy in club.Players.Where(p => p.Position == Position.DEF && p.Name is not ("K3 DEF0" or "K3 DEF1" or "K3 DEF2")))
+            deputy.Overall = 60;
+        await db.SaveChangesAsync();
+
+        await new TransferMarketRunner(db).RunWeekAsync(season, TotalWeeks, new Random(seed), default);
+
+        var signings = await db.Transfers.Where(t => t.ToTeamId == club.Id).ToListAsync();
+        var players = await db.Players.Where(p => signings.Select(t => t.PlayerId).Contains(p.Id)).ToListAsync();
+        Assert.Contains(players, p => p.Position == Position.DEF && p.Overall >= injured.Overall - AiTransferPolicy.ReplacementMargin);
+    }
+
     [Fact]
     public async Task NothingMovesWhileTheWindowIsShut()
     {
@@ -125,16 +170,18 @@ public class TransferMarketRunnerTests
 
         await new TransferMarketRunner(db).RunWeekAsync(season, TotalWeeks, new Random(5), default);
 
-        foreach (var move in await db.Transfers.ToListAsync())
+        var moves = await db.Transfers.ToListAsync();
+        Assert.NotEmpty(moves);
+
+        // A club may buy and sell in the same window: its budget moves by what
+        // it took in less what it paid out, and nobody spends money it lacks.
+        foreach (var club in clubs)
         {
-            var seller = await db.Teams.FindAsync(move.FromTeamId);
-            var buyer = await db.Teams.FindAsync(move.ToTeamId);
+            var received = moves.Where(m => m.FromTeamId == club.Id).Sum(m => m.Amount);
+            var paid = moves.Where(m => m.ToTeamId == club.Id).Sum(m => m.Amount);
 
-            Assert.True(seller!.Budget > before[seller.Id] - move.Amount);
-            Assert.True(buyer!.Budget < before[buyer.Id] + move.Amount);
-
-            // Nobody spends money they do not have.
-            Assert.True(buyer.Budget >= 0);
+            Assert.Equal(before[club.Id] + received - paid, club.Budget);
+            Assert.True(club.Budget >= 0);
         }
     }
 
@@ -228,43 +275,129 @@ public class TransferMarketRunnerTests
     }
 
     [Fact]
-    public async Task EveryMoveMakesTheBuyingClubBetterInThatPosition()
+    public void AClubCoversAThinLineBeforeAnythingElse()
+    {
+        var (_, _, clubs) = League(withManager: false);
+        var club = clubs[3];
+
+        // Down to the floor in goal: two keepers left.
+        club.Players.Remove(club.Players.Last(p => p.Position == Position.GK));
+
+        var need = AiTransferPolicy.NeedOf(club, new Random(1));
+        var core = (int)Math.Round(club.Players.Where(p => p.IsStarter).Average(p => p.Overall));
+
+        Assert.Equal(new AiTransferPolicy.Need(Position.GK, core - 4, AiTransferPolicy.OldestSigning), need);
+    }
+
+    [Fact]
+    public void WithNothingThinAClubUpgradesItsWeakestStarter()
+    {
+        var (_, _, clubs) = League(withManager: false);
+        var club = clubs[2];
+        var weakest = club.Players.Where(p => p.IsStarter).OrderBy(p => p.Overall).First();
+
+        var need = AiTransferPolicy.NeedOf(club, new Random(1));
+
+        Assert.Equal(
+            new AiTransferPolicy.Need(weakest.Position, weakest.Overall + AiTransferPolicy.UpgradeMargin, AiTransferPolicy.OldestSigning),
+            need);
+    }
+
+    [Fact]
+    public void AnAgeingStarterIsSometimesGivenAYoungerSuccessor()
+    {
+        var (_, _, clubs) = League(withManager: false);
+        var club = clubs[2];
+        var veteran = club.Players.First(p => p.IsStarter && p.Position == Position.MID);
+        veteran.Age = 34;
+
+        var needs = Enumerable.Range(0, 200).Select(seed => AiTransferPolicy.NeedOf(club, new Random(seed))).ToList();
+
+        Assert.Contains(new AiTransferPolicy.Need(Position.MID, veteran.Overall - 1, AiTransferPolicy.SuccessorAge), needs.Cast<AiTransferPolicy.Need>());
+    }
+
+    [Fact]
+    public void AFullSquadNeedsNothing()
+    {
+        var (_, _, clubs) = League(withManager: false);
+        var club = clubs[1];
+        while (club.Players.Count < SquadLimits.MaximumSquad)
+            club.Players.Add(new Player { Id = Guid.NewGuid(), Position = Position.MID, Overall = 50 });
+
+        Assert.Null(AiTransferPolicy.NeedOf(club, new Random(1)));
+    }
+
+    [Fact]
+    public async Task ASigningGoodEnoughForTheSideGoesStraightIntoIt()
     {
         var (db, season, clubs) = League(withManager: false);
         using var _db = db;
 
-        var strength = clubs.ToDictionary(
-            c => c.Id,
-            c => c.Players.GroupBy(p => p.Position)
-                          .ToDictionary(g => g.Key, g => g.Max(p => p.Overall)));
+        await new TransferMarketRunner(db).RunWeekAsync(season, TotalWeeks, new Random(2), default);
 
-        await new TransferMarketRunner(db).RunWeekAsync(season, TotalWeeks, new Random(21), default);
+        var moves = await db.Transfers.ToListAsync();
+        Assert.NotEmpty(moves);
 
-        foreach (var move in await db.Transfers.ToListAsync())
+        // Every club still names an eleven, the buyers and the sellers alike.
+        Assert.All(clubs, c => Assert.Equal(11, c.Players.Count(p => p.IsStarter)));
+
+        // A signing better than everyone in his line at the club he ends the
+        // window at starts. (He may have been sold on again.)
+        foreach (var id in moves.Select(m => m.PlayerId).Distinct())
         {
-            var signing = await db.Players.FindAsync(move.PlayerId);
-            var had = strength[move.ToTeamId].GetValueOrDefault(signing!.Position);
-
-            Assert.True(
-                signing.Overall > had,
-                $"{move.ToTeamName} signed a {signing.Overall} when it already had a {had}.");
+            var club = clubs.Single(c => c.Players.Any(p => p.Id == id));
+            var signing = club.Players.Single(p => p.Id == id);
+            if (club.Players.Where(p => p.Position == signing.Position && p.Id != signing.Id).All(p => p.Overall < signing.Overall))
+                Assert.True(signing.IsStarter, $"{signing.Name} is the best in his line at {club.Name} but does not start.");
         }
     }
 
     [Fact]
-    public async Task ASignedPlayerHasNoPlaceInTheNewShapeUntilHeIsPicked()
+    public async Task ANewSavesFirstSummerLeavesTheRealSquadsAlone()
+    {
+        var (db, season, _) = League(withManager: false, pastSeason: false);
+        using var _db = db;
+
+        await new TransferMarketRunner(db).RunWeekAsync(season, TotalWeeks, new Random(1), default);
+
+        Assert.Empty(await db.Transfers.ToListAsync());
+    }
+
+    [Fact]
+    public async Task NoClubSignsMoreThanThreeInAWindow()
     {
         var (db, season, _) = League(withManager: false);
         using var _db = db;
 
-        await new TransferMarketRunner(db).RunWeekAsync(season, TotalWeeks, new Random(2), default);
+        var random = new Random(4);
+        await new TransferMarketRunner(db).RunWeekAsync(season, TotalWeeks, random, default);
+        season.CurrentWeek = 1;
+        await new TransferMarketRunner(db).RunWeekAsync(season, TotalWeeks, random, default);
 
-        foreach (var move in await db.Transfers.ToListAsync())
-        {
-            var signing = await db.Players.FindAsync(move.PlayerId);
+        var signings = (await db.Transfers.ToListAsync()).GroupBy(t => t.ToTeamId).Select(g => g.Count()).ToList();
+        Assert.NotEmpty(signings);
+        Assert.All(signings, n => Assert.InRange(n, 1, 3));
+    }
 
-            Assert.False(signing!.IsStarter);
-            Assert.Equal(0, signing.LineupSlot);
-        }
+    [Fact]
+    public async Task LastSummersSigningsDoNotCountAgainstThisOne()
+    {
+        var (db, season, clubs) = League(withManager: false);
+        using var _db = db;
+
+        // Every club signed its three last summer; this is the save's next year.
+        season.Year = 2;
+        foreach (var club in clubs)
+            for (var i = 0; i < 3; i++)
+                db.Transfers.Add(new Transfer
+                {
+                    Id = Guid.NewGuid(), SeasonId = season.Id, PlayerId = Guid.NewGuid(),
+                    ToTeamId = club.Id, Year = 1, Window = TransferWindow.Summer, CompletedAt = DateTime.UtcNow
+                });
+        await db.SaveChangesAsync();
+
+        await new TransferMarketRunner(db).RunWeekAsync(season, TotalWeeks, new Random(4), default);
+
+        Assert.True(await db.Transfers.AnyAsync(t => t.Year == 2), "nobody could sign in the new summer");
     }
 }

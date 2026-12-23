@@ -86,7 +86,7 @@ public static class FormationShape
     public static IReadOnlyList<PlayerRole> Of(string formation) =>
         Slots.TryGetValue(formation, out var roles)
             ? roles
-            : throw new ArgumentException($"Unknown formation '{formation}'.", nameof(formation));
+            : throw new ArgumentException($"'{formation}' adlı düzülüş yoxdur.", nameof(formation));
 
     /// <summary>
     /// The role a given shirt is asked to play. Where the shape does not say —

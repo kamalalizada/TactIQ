@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using TactIQ.Application.Scheduling;
 using TactIQ.Application.Abstractions;
 using TactIQ.Application.Live;
 using TactIQ.Application.Seasons;
@@ -18,10 +19,16 @@ public class LiveMatchService(
     ILogger<LiveMatchService> logger) : ILiveMatchService
 {
     private static readonly ConcurrentDictionary<Guid, LiveMatchSession> Sessions = new();
+
+    /// <summary>Who started each running match: only he may see or steer it.</summary>
+    private static readonly ConcurrentDictionary<Guid, string> Owners = new();
     private static readonly ConcurrentDictionary<Guid, CancellationTokenSource> Loops = new();
 
     /// <summary>Real milliseconds per simulated minute at 1x speed.</summary>
     private const int BaseTickIntervalMs = 1000;
+
+    /// <summary>Extra real milliseconds at 1x after a minute with a goal, a penalty or a big chance.</summary>
+    private const int BigMomentPauseMs = 2500;
 
     /// <summary>Every live match ticks in this one process, on a server with very little CPU.</summary>
     private readonly int _maxConcurrent = configuration.GetValue("LiveMatches:MaxConcurrent", 3);
@@ -30,7 +37,7 @@ public class LiveMatchService(
 
     public async Task<LiveStateDto> StartAsync(string userId, Guid matchId, StartLiveRequest request, CancellationToken ct = default)
     {
-        if (Sessions.TryGetValue(matchId, out var running))
+        if (Sessions.TryGetValue(matchId, out var running) && IsOwner(matchId, userId))
             return running.Snapshot();
 
         using var scope = scopeFactory.CreateScope();
@@ -38,19 +45,19 @@ public class LiveMatchService(
 
         var match = await LoadMatchAsync(db, matchId, ct);
         var season = await db.Seasons.FirstOrDefaultAsync(s => s.Id == match.Competition.SeasonId, ct)
-                     ?? throw new KeyNotFoundException($"Season {match.Competition.SeasonId} was not found.");
+                     ?? throw new KeyNotFoundException("Mövsüm tapılmadı.");
 
         if (season.UserId != userId)
-            throw new KeyNotFoundException($"Match {matchId} was not found.");
+            throw new KeyNotFoundException("Matç tapılmadı.");
 
         if (season.UserTeamId is not { } userTeamId)
-            throw new InvalidOperationException("Live matches are only available in Manager Mode.");
+            throw new InvalidOperationException("Canlı matç yalnız menecer rejimində oynanılır.");
 
         if (match.HomeTeamId != userTeamId && match.AwayTeamId != userTeamId)
-            throw new InvalidOperationException("Only your own team's match can be played live.");
+            throw new InvalidOperationException("Yalnız öz klubunuzun matçını canlı oynaya bilərsiniz.");
 
         if (match.IsPlayed)
-            throw new InvalidOperationException("This match has already been played.");
+            throw new InvalidOperationException("Bu matç artıq oynanılıb.");
 
         // A week is played in day order: a club's European night comes before
         // its weekend league match, so the later one waits for the earlier.
@@ -80,6 +87,7 @@ public class LiveMatchService(
                     " canlı matç oynana bilər. Bir az sonra yenidən cəhd edin, ya da həftəni simulyasiya edin.");
             }
 
+            Owners[matchId] = userId;
             Sessions[matchId] = session;
         }
 
@@ -87,18 +95,24 @@ public class LiveMatchService(
         return session.Snapshot();
     }
 
-    public LiveStateDto? GetState(Guid matchId) =>
-        Sessions.TryGetValue(matchId, out var session) ? session.Snapshot() : null;
+    public LiveStateDto? GetState(string userId, Guid matchId) =>
+        Sessions.TryGetValue(matchId, out var session) && IsOwner(matchId, userId) ? session.Snapshot() : null;
+
+    private static bool IsOwner(Guid matchId, string userId) =>
+        Owners.TryGetValue(matchId, out var owner) && owner == userId;
 
     public Task<LiveStateDto> UpdateTacticsAsync(string userId, Guid matchId, TacticsUpdateRequest request, CancellationToken ct = default)
     {
-        var session = RequireSession(matchId);
+        var session = RequireSession(matchId, userId);
 
         if (request.Style is { } style)
             session.ApplyStyle(style);
 
         if (!string.IsNullOrWhiteSpace(request.Formation))
             session.ApplyFormation(request.Formation);
+
+        if (request.Instructions is { } instructions)
+            session.ApplyInstructions(instructions);
 
         if (request.Substitution is { } sub &&
             !session.TrySubstitute(sub.PlayerOutId, sub.PlayerInId, out var error))
@@ -113,7 +127,7 @@ public class LiveMatchService(
 
     public LiveStateDto SetPaused(string userId, Guid matchId, bool paused)
     {
-        var session = RequireSession(matchId);
+        var session = RequireSession(matchId, userId);
 
         if (paused)
             session.Pause();
@@ -125,9 +139,21 @@ public class LiveMatchService(
         return snapshot;
     }
 
+    public LiveStateDto TalkAtHalfTime(string userId, Guid matchId, TalkTone tone)
+    {
+        var session = RequireSession(matchId, userId);
+
+        if (!session.TryTalk(tone, out var error))
+            throw new InvalidOperationException(error);
+
+        var snapshot = session.Snapshot();
+        _ = BroadcastAsync(matchId, "StatusChanged", snapshot);
+        return snapshot;
+    }
+
     public LiveStateDto SetSpeed(string userId, Guid matchId, int speedMultiplier)
     {
-        var session = RequireSession(matchId);
+        var session = RequireSession(matchId, userId);
         session.ApplySpeed(speedMultiplier);
 
         var snapshot = session.Snapshot();
@@ -137,7 +163,7 @@ public class LiveMatchService(
 
     public async Task<LiveStateDto> FinishNowAsync(string userId, Guid matchId, CancellationToken ct = default)
     {
-        var session = RequireSession(matchId);
+        var session = RequireSession(matchId, userId);
 
         // Stop the ticking loop first so it cannot persist the match twice.
         if (Loops.TryRemove(matchId, out var loop))
@@ -151,6 +177,7 @@ public class LiveMatchService(
 
         await PersistAsync(session, ct);
         Sessions.TryRemove(matchId, out _);
+        Owners.TryRemove(matchId, out _);
 
         foreach (var e in produced)
             await BroadcastAsync(matchId, "MatchEvent", e);
@@ -182,6 +209,15 @@ public class LiveMatchService(
                     if (session.Status == LiveMatchStatus.Paused)
                         continue;
 
+                    // The dressing room: wait for the manager's talk, then go
+                    // on without one if it does not come.
+                    if (session.Status == LiveMatchStatus.HalfTime)
+                    {
+                        if (session.ResumeAfterHalfTimeIfDue(DateTime.UtcNow))
+                            await BroadcastAsync(session.MatchId, "StatusChanged", session.Snapshot());
+                        continue;
+                    }
+
                     var produced = session.Tick();
                     var snapshot = session.Snapshot();
 
@@ -189,6 +225,10 @@ public class LiveMatchService(
 
                     foreach (var e in produced)
                         await BroadcastAsync(session.MatchId, "MatchEvent", e);
+
+                    // A goal or a big chance gets time on screen before play goes on.
+                    if (session.LastMinuteWasBig)
+                        await Task.Delay(TimeSpan.FromMilliseconds(BigMomentPauseMs / (double)session.SpeedMultiplier), cts.Token);
                 }
 
                 if (session.Status == LiveMatchStatus.Finished)
@@ -208,6 +248,7 @@ public class LiveMatchService(
             finally
             {
                 Sessions.TryRemove(session.MatchId, out _);
+                Owners.TryRemove(session.MatchId, out _);
                 Loops.TryRemove(session.MatchId, out _);
                 cts.Dispose();
             }
@@ -224,6 +265,7 @@ public class LiveMatchService(
         match.HomeGoals = session.HomeGoals;
         match.AwayGoals = session.AwayGoals;
         match.IsPlayed = true;
+        match.StatisticsJson = MatchStatisticsStore.Write(session.Statistics);
 
         foreach (var e in session.Events)
         {
@@ -238,9 +280,7 @@ public class LiveMatchService(
             });
         }
 
-        SquadAftermath.Apply(
-            match.HomeTeam.Players.Concat(match.AwayTeam.Players),
-            session.Aftermath);
+        SquadAftermath.Apply(match, session.Aftermath);
 
         // A match the manager played out himself earns what any other does.
         SeasonService.PayResult(match);
@@ -262,13 +302,21 @@ public class LiveMatchService(
 
         if (runsByWeek)
         {
+            // A league counts rounds, and its rounds sit on season weeks.
+            var currentWeek = competition.Kind == CompetitionKind.League
+                ? LeagueCalendar.WeekOfRound(
+                    await db.Matches.Where(m => m.CompetitionId == competition.Id)
+                        .Select(m => m.WeekNumber).Distinct().ToListAsync(ct),
+                    competition.CurrentWeek)
+                : competition.CurrentWeek;
+
             var weekStillPending = await db.Matches
                 .AnyAsync(m => m.CompetitionId == competition.Id
-                            && m.WeekNumber == competition.CurrentWeek
+                            && m.WeekNumber == currentWeek
                             && !m.IsPlayed
                             && m.Id != match.Id, ct);
 
-            if (!weekStillPending && match.WeekNumber == competition.CurrentWeek)
+            if (!weekStillPending && match.WeekNumber == currentWeek)
                 competition.CurrentWeek++;
         }
 
@@ -283,12 +331,14 @@ public class LiveMatchService(
             .Include(m => m.Events)
             .Include(m => m.Tactics)
             .FirstOrDefaultAsync(m => m.Id == matchId, ct)
-        ?? throw new KeyNotFoundException($"Match {matchId} was not found.");
+        ?? throw new KeyNotFoundException("Matç tapılmadı.");
 
-    private static LiveMatchSession RequireSession(Guid matchId) =>
-        Sessions.TryGetValue(matchId, out var session)
+    /// <summary>The running match, if the caller is the manager who started it.
+    /// Anyone else is told it is not running, so a match id alone gives nothing away.</summary>
+    private static LiveMatchSession RequireSession(Guid matchId, string userId) =>
+        Sessions.TryGetValue(matchId, out var session) && IsOwner(matchId, userId)
             ? session
-            : throw new KeyNotFoundException($"No live match is running for {matchId}.");
+            : throw new KeyNotFoundException("Bu matç hazırda canlı oynanılmır.");
 
     private Task BroadcastAsync(Guid matchId, string method, object payload) =>
         hub.Clients.Group(MatchHub.GroupFor(matchId)).SendAsync(method, payload);

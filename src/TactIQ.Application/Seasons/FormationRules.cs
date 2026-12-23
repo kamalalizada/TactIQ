@@ -35,7 +35,7 @@ public static class FormationRules
     public static IReadOnlyDictionary<Position, int> Requirements(string formation)
     {
         if (!Shapes.TryGetValue(formation, out var shape))
-            throw new ArgumentException($"Unknown formation '{formation}'.", nameof(formation));
+            throw new ArgumentException($"'{formation}' adlı düzülüş yoxdur.", nameof(formation));
 
         return new Dictionary<Position, int>
         {

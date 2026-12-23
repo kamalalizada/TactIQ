@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { CupRound, CUP_ROUND_LABELS, type CupBracket, type CupTie } from '@/types'
+import { Icon } from '@/components/ui/Icon'
 
 // Groups have their own tables; the mini bracket shows the knockout only.
 const ROUNDS: CupRound[] = [CupRound.QuarterFinal, CupRound.SemiFinal, CupRound.Final]
@@ -19,7 +20,7 @@ export function KnockoutMini({
   return (
     <section className="glass-card flex flex-1 flex-col">
       <header className="mb-3 flex items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold">Knockout Mərhələsi</h3>
+        <h3 className="card-title">Knockout Mərhələsi</h3>
         <Link to={`/seasons/${seasonId}/cup`} className="text-xs text-accent hover:underline">
           Açıq bax →
         </Link>
@@ -35,7 +36,7 @@ export function KnockoutMini({
         <>
           {bracket.finished && (
             <p className="mb-3 flex items-center justify-center gap-2 rounded border border-draw/40 bg-draw/10 py-1.5 text-xs">
-              <span aria-hidden>🏆</span>
+              <Icon name="cup" size={14} className="text-draw" />
               <span className="font-bold text-draw">{bracket.winnerTeamName}</span>
             </p>
           )}

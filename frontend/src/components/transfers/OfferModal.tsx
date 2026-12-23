@@ -5,6 +5,7 @@ import { PositionBadge } from '@/components/ui/Badge'
 import { Modal } from '@/components/ui/Modal'
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { money, parseMoney } from '@/lib/money'
+import { shownRating } from '@/lib/scouting'
 import { ROLE_LABELS, type MarketPlayer } from '@/types'
 
 /**
@@ -83,7 +84,7 @@ export function OfferModal({
           </div>
         </div>
         <div className="shrink-0 text-right">
-          <div className="text-2xl leading-none font-black">{player.overall}</div>
+          <div className="text-2xl leading-none font-black">{shownRating(player)}</div>
           <div className="text-[0.6rem] tracking-wide text-muted uppercase">OVR</div>
         </div>
       </div>
@@ -97,6 +98,17 @@ export function OfferModal({
           <dt className="text-[0.7rem] text-muted">Büdcəniz</dt>
           <dd className="font-bold">{money(budget)}</dd>
         </div>
+        {player.wageAtYourClub > 0 && (
+          <div className="col-span-2 rounded-lg border border-line bg-bg/40 px-3 py-2">
+            <dt className="text-[0.7rem] text-muted">Sizdə alacağı maaş</dt>
+            <dd className="font-bold">
+              {money(player.wageAtYourClub)}/həftə
+              <span className="ml-1.5 text-[0.7rem] font-normal text-muted">
+                hər həftə büdcədən çıxılacaq
+              </span>
+            </dd>
+          </div>
+        )}
       </dl>
 
       <label className="block">

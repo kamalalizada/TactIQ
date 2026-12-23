@@ -10,7 +10,7 @@ export function WeekProgressBar({ currentWeek, totalWeeks }: WeekProgressBarProp
     <div className="mb-5">
       <div className="mb-1.5 flex items-center justify-between text-xs text-muted">
         <span>
-          Həftə <span className="font-semibold text-ink">{Math.min(currentWeek, totalWeeks)}</span> /{' '}
+          Tur <span className="font-semibold text-ink">{Math.min(currentWeek, totalWeeks)}</span> /{' '}
           {totalWeeks}
         </span>
         <span className="font-semibold text-ink">{Math.round(progress)}%</span>

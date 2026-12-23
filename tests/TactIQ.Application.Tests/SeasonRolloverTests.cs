@@ -3,6 +3,7 @@ using TactIQ.Application.Careers;
 using TactIQ.Application.Scheduling;
 using TactIQ.Application.Seeding;
 using TactIQ.Application.Standings;
+using TactIQ.Application.Transfers;
 using TactIQ.Domain.Entities;
 using TactIQ.Domain.Enums;
 
@@ -224,13 +225,18 @@ public class SeasonRolloverTests
             await world.Rollover.AdvanceAsync(world.Season, random, default);
         }
 
-        var squads = await world.Db.Players
-            .GroupBy(p => p.TeamId)
-            .Select(g => new { g.Key, Size = g.Count() })
-            .ToListAsync();
+        // Squads change size now that contracts run out and players move on
+        // for nothing, but none is left below what a club needs to play.
+        var players = await world.Db.Players.ToListAsync();
+        var squads = players.GroupBy(p => p.TeamId).ToList();
 
         Assert.Equal(world.Clubs.Count, squads.Count);
-        Assert.All(squads, squad => Assert.Equal(21, squad.Size));
+        Assert.All(squads, squad =>
+        {
+            Assert.InRange(squad.Count(), SquadLimits.MinimumSquad, SquadLimits.MaximumSquad);
+            foreach (var line in Enum.GetValues<Position>())
+                Assert.True(squad.Count(p => p.Position == line) >= SquadLimits.FloorFor(line), $"{line} short");
+        });
     }
 
     [Fact]
@@ -367,7 +373,7 @@ public class SeasonRolloverTests
             world.Service.GetAsync("someone-else", world.Season.Id));
     }
 
-    /// <summary>Marks the newly drawn fixtures as played, so the year can close again.</summary>
+    /// <summary>Marks the newly drawn fixtures as played and the cups as won, so the year can close again.</summary>
     private static async Task PlayOutAsync(CareerWorld world)
     {
         var matches = await world.Db.Matches.ToListAsync();
@@ -381,6 +387,11 @@ public class SeasonRolloverTests
 
         var league = await world.Db.Competitions.FirstAsync(c => c.Kind == CompetitionKind.League);
         league.CurrentWeek = 2 * (league.TeamCount - 1) + 1;
+
+        // The new year's cup is drawn too; name a winner so it closes.
+        foreach (var cup in await world.Db.Competitions.Include(c => c.Entries)
+                     .Where(c => c.Kind != CompetitionKind.League).ToListAsync())
+            cup.WinnerTeamId = cup.Entries[0].TeamId;
 
         await world.Db.SaveChangesAsync();
     }

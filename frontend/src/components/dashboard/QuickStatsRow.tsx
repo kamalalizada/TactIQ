@@ -1,3 +1,5 @@
+import { Icon, type IconName } from '../ui/Icon'
+
 interface QuickStatsRowProps {
   userRank: number | null
   userPoints: number | null
@@ -24,28 +26,28 @@ export function QuickStatsRow({
       label: 'Cədvəl Yeri',
       value: userRank ? `#${userRank}` : '—',
       sub: userRank ? `${totalTeams} komanda arasında` : '',
-      icon: '🏆',
+      icon: 'cup' as IconName,
       accent: userRank === 1 ? 'text-draw' : userRank && userRank <= 4 ? 'text-win' : 'text-ink',
     },
     {
       label: 'Xal',
       value: userPoints ?? '—',
       sub: played > 0 ? `${played} matçda` : '',
-      icon: '⚡',
+      icon: 'bolt' as IconName,
       accent: 'text-violet',
     },
     {
       label: 'Vurulan Qol',
       value: userGoalsFor ?? '—',
       sub: played > 0 ? `orta ${(Number(userGoalsFor ?? 0) / played).toFixed(1)}` : '',
-      icon: '⚽',
+      icon: 'ball' as IconName,
       accent: 'text-win',
     },
     {
       label: 'Qələbə Faizi',
       value: played > 0 ? `${winRate}%` : '—',
       sub: played > 0 ? `${won}/${played} matç` : '',
-      icon: '📈',
+      icon: 'trend' as IconName,
       accent: winRate >= 60 ? 'text-win' : winRate >= 40 ? 'text-draw' : 'text-loss',
     },
   ]
@@ -55,14 +57,14 @@ export function QuickStatsRow({
       {stats.map((stat) => (
         <div key={stat.label} className="stat-card">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium tracking-wide text-muted uppercase">
+            <span className="kicker">
               {stat.label}
             </span>
-            <span aria-hidden className="text-lg">
-              {stat.icon}
+            <span className="grid size-8 place-items-center rounded-lg bg-raised text-muted">
+              <Icon name={stat.icon} size={16} />
             </span>
           </div>
-          <p className={`text-2xl font-black tracking-tight ${stat.accent}`}>{stat.value}</p>
+          <p className={`mt-1 font-pitch text-[2rem] leading-none font-extrabold ${stat.accent}`}>{stat.value}</p>
           {stat.sub && <p className="text-xs text-muted">{stat.sub}</p>}
         </div>
       ))}

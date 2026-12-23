@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { transferApi } from '@/api/endpoints'
@@ -7,7 +8,7 @@ import { EmptyNote, ErrorNote, Spinner } from '@/components/States'
 import { WindowBanner } from '@/components/transfers/WindowBanner'
 import { PositionBadge } from '@/components/ui/Badge'
 import { money } from '@/lib/money'
-import { OfferStatus, type TransferOffer } from '@/types'
+import { OfferStatus, TransferWindow, type CompletedTransfer, type TransferOffer } from '@/types'
 
 const STATUS_LABELS: Record<OfferStatus, string> = {
   [OfferStatus.Pending]: 'Gözləyir',
@@ -43,6 +44,7 @@ export function TransferOffersPage() {
     queryKey: ['transfer-history', seasonId],
     queryFn: () => transferApi.history(seasonId),
   })
+  const [search, setSearch] = useState('')
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['transfer-offers', seasonId] })
@@ -73,7 +75,7 @@ export function TransferOffersPage() {
   if (window.isError) {
     return (
       <Shell wide>
-        <h2 className="mb-5 text-xl font-bold tracking-tight">Təkliflər</h2>
+        <h2 className="page-title mb-6">Təkliflər</h2>
         <ErrorNote error={window.error} />
       </Shell>
     )
@@ -87,7 +89,7 @@ export function TransferOffersPage() {
   return (
     <Shell wide>
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold tracking-tight">Təkliflər</h2>
+        <h2 className="page-title">Təkliflər</h2>
         <Link
           to={`/seasons/${seasonId}/transfers`}
           className="rounded-lg border border-line px-4 py-2 text-sm text-muted transition-colors hover:text-ink"
@@ -104,9 +106,9 @@ export function TransferOffersPage() {
         </div>
       )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         <section>
-          <h3 className="mb-2.5 text-sm font-semibold">
+          <h3 className="mb-2.5 card-title">
             Mənə gələnlər
             {waiting.length > 0 && (
               <span className="ml-2 rounded-full bg-violet px-2 py-0.5 text-[0.65rem] font-bold text-white">
@@ -150,7 +152,7 @@ export function TransferOffersPage() {
         </section>
 
         <section>
-          <h3 className="mb-2.5 text-sm font-semibold">Göndərdiklərim</h3>
+          <h3 className="mb-2.5 card-title">Göndərdiklərim</h3>
 
           {sent.length === 0 ? (
             <EmptyNote>Hələ təklif göndərməmisiniz.</EmptyNote>
@@ -178,13 +180,28 @@ export function TransferOffersPage() {
       </div>
 
       <section className="mt-6">
-        <h3 className="mb-2.5 text-sm font-semibold">Mövsümün transferləri</h3>
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-3">
+          <h3 className="card-title">
+            Mövsümün transferləri
+            {history.data && history.data.length > 0 && (
+              <span className="ml-1.5 font-normal text-muted">({history.data.length})</span>
+            )}
+          </h3>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Oyunçu və ya klub axtar"
+            aria-label="Transferlərdə axtar"
+            className="w-56 rounded-md border border-line bg-panel px-2.5 py-1.5 text-sm"
+          />
+        </div>
 
         {history.data?.length === 0 ? (
           <EmptyNote>Bu mövsümdə hələ transfer olmayıb.</EmptyNote>
         ) : (
           <ul className="scroll-list max-h-80 space-y-1 pr-1">
-            {history.data?.map((move) => (
+            {matching(history.data ?? [], search).map((move) => (
               <li
                 key={move.id}
                 className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-line px-3 py-2 text-sm"
@@ -195,9 +212,12 @@ export function TransferOffersPage() {
                   →
                 </span>
                 <span className="text-muted">{move.toTeamName}</span>
-                <span className="ml-auto font-bold">{money(move.amount)}</span>
-                <span className="w-16 text-right text-[0.7rem] text-muted">
-                  {move.week}. həftə
+                <span className="ml-auto font-bold">
+                  {move.isLoan ? 'İcarə' : move.amount > 0 ? money(move.amount) : 'Pulsuz'}
+                </span>
+                <span className="w-32 text-right text-[0.7rem] text-muted">
+                  {move.year ? `${move.year}. il, ` : ''}
+                  {move.window === TransferWindow.Summer ? 'yay' : `${move.week}. həftə`}
                 </span>
               </li>
             ))}
@@ -205,6 +225,17 @@ export function TransferOffersPage() {
         )}
       </section>
     </Shell>
+  )
+}
+
+/** Moves whose player or either club contains the search text. */
+function matching(moves: CompletedTransfer[], search: string): CompletedTransfer[] {
+  const needle = search.trim().toLocaleLowerCase('az')
+  if (!needle) return moves
+  return moves.filter((m) =>
+    [m.playerName, m.fromTeamName, m.toTeamName].some((text) =>
+      text.toLocaleLowerCase('az').includes(needle),
+    ),
   )
 }
 

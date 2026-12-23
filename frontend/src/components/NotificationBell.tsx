@@ -11,6 +11,8 @@ import {
   type TransferOffer,
   type TransferWindowState,
 } from '@/types'
+import { injuryText } from '@/lib/injury'
+import { Icon } from '@/components/ui/Icon'
 
 type Tone = 'urgent' | 'info'
 
@@ -102,9 +104,9 @@ export function NotificationBell() {
         type="button"
         aria-label="Bildirişlər"
         onClick={() => setOpen((was) => !was)}
-        className="relative rounded-md border border-line px-2 py-1 text-sm text-muted transition-colors hover:text-ink"
+        className="relative flex size-10 items-center justify-center rounded-xl border border-line bg-panel/80 text-muted transition-colors hover:border-muted/30 hover:text-ink"
       >
-        ◎
+        <Icon name="bell" />
         {notes.length > 0 && (
           <span
             className={`absolute -top-1.5 -right-1.5 min-w-4 rounded-full px-1 text-[0.6rem] font-bold text-white ${
@@ -117,8 +119,8 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute top-full right-0 z-40 mt-1 max-h-96 w-80 overflow-y-auto rounded-lg border border-line bg-panel shadow-2xl">
-          <h3 className="border-b border-line px-3 py-2 text-sm font-semibold">Bildirişlər</h3>
+        <div className="absolute top-full right-0 z-40 mt-2 max-h-96 w-80 overflow-y-auto rounded-2xl border border-line bg-panel shadow-2xl shadow-black/60">
+          <h3 className="border-b border-line px-3 py-2 card-title">Bildirişlər</h3>
 
           {notes.length === 0 ? (
             <p className="px-3 py-4 text-sm text-muted">Gözləyən bildiriş yoxdur.</p>
@@ -215,7 +217,7 @@ function gather({
       title: `${injured.length} oyunçu zədəlidir`,
       detail: injured
         .slice(0, 3)
-        .map((player) => `${player.name} (${player.matchesInjured} matç)`)
+        .map((player) => `${player.name} (${injuryText(player)})`)
         .join(', '),
       to: `/seasons/${seasonId}/squad`,
     })

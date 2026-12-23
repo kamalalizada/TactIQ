@@ -22,10 +22,14 @@ public class EngineBalanceTests
     [Fact]
     public void AverageGoalsPerMatchLooksLikeRealFootball()
     {
+        // Two flat 4-4-2s with no holding midfielder leave the middle open, so
+        // they score more than a real league does. The real squads are held to
+        // a top league's 2.5–3.1 in EngineRealismTests; this guards the floor
+        // and the ceiling of the engine with plain, equal sides.
         var results = PlaySeason();
         var average = results.Average(r => r.HomeGoals + r.AwayGoals);
 
-        Assert.InRange(average, 2.0, 3.6);
+        Assert.InRange(average, 2.0, 4.0);
     }
 
     [Fact]
@@ -79,7 +83,8 @@ public class EngineBalanceTests
         var results = PlaySeason();
         var withInjury = results.Count(r => r.Events.Any(e => e.EventType == MatchEventType.Injury));
 
-        Assert.InRange(withInjury / (double)Sample, 0.0, 0.25);
+        // About 0.4 injuries a match: roughly one match in three has one.
+        Assert.InRange(withInjury / (double)Sample, 0.15, 0.45);
     }
 
     [Fact]

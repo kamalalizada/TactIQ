@@ -42,7 +42,14 @@ public class SeasonPayout(IAppDbContext db, IStandingsCalculator standings)
         foreach (var row in table)
         {
             if (byId.TryGetValue(row.TeamId, out var club))
-                club.Budget += PrizeMoney.ForLeaguePosition(league.Country, row.Rank, table.Count);
+            {
+                var prize = PrizeMoney.ForLeaguePosition(league.LeagueKey, row.Rank, table.Count);
+                club.Budget += prize;
+                club.Ledger.Prizes += prize;
+
+                if (club.SponsorDeal == SponsorDeal.Finish)
+                    Sponsorship.Pay(club, Sponsorship.FinishBonus(club, row.Rank, club.ExpectedFinish));
+            }
         }
 
         // The club that finished top is the champion, which the season banner
@@ -71,7 +78,11 @@ public class SeasonPayout(IAppDbContext db, IStandingsCalculator standings)
         foreach (var club in clubs)
         {
             var won = round == CupRound.Final && cup.WinnerTeamId == club.Id;
-            club.Budget += PrizeMoney.ForEuropeRound(cup.Kind, round, won);
+            var prize = cup.Kind == CompetitionKind.DomesticCup
+                ? PrizeMoney.ForDomesticCupRound(cup.Country, round, won)
+                : PrizeMoney.ForEuropeRound(cup.Kind, round, won);
+            club.Budget += prize;
+            club.Ledger.Prizes += prize;
         }
     }
 }

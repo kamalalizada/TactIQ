@@ -12,6 +12,7 @@ import {
   type CupGroup,
   type CupTie,
 } from '@/types'
+import { Icon } from '@/components/ui/Icon'
 
 // The group stage has its own tables, so the bracket starts at the last 16.
 const KNOCKOUT_ROUNDS: CupRound[] = [
@@ -82,9 +83,9 @@ export function CupPage() {
   if (!bracket.started) {
     return (
       <Shell>
-        <h2 className="mb-5 text-xl font-bold tracking-tight">Kubok</h2>
+        <h2 className="page-title mb-6">Kubok</h2>
         <div className="card mx-auto max-w-md space-y-4 text-center">
-          <p className="text-4xl">🏆</p>
+          <Icon name="cup" size={40} className="mx-auto text-draw" />
           <p className="font-semibold">Kubok hələ başlamayıb</p>
           <p className="text-sm text-muted">
             Liqa mövsümü bitdikdən sonra pley-off mərhələsi başlayacaq.
@@ -125,7 +126,7 @@ export function CupPage() {
     <Shell>
       <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">Kubok</h2>
+          <h2 className="page-title">Kubok</h2>
           {bracket.currentRound !== null && !bracket.finished && (
             <p className="mt-0.5 text-sm text-muted">
               İndiki mərhələ: {CUP_ROUND_LABELS[bracket.currentRound]}
@@ -135,7 +136,7 @@ export function CupPage() {
 
         {bracket.finished ? (
           <div className="flex items-center gap-3 rounded-lg border border-draw/40 bg-draw/10 px-4 py-2.5">
-            <span className="text-2xl">🏆</span>
+            <Icon name="cup" size={20} className="text-draw" />
             <div>
               <p className="text-[0.65rem] tracking-wide text-muted uppercase">Kubok qalibi</p>
               <p className="font-bold text-draw">{bracket.winnerTeamName}</p>
@@ -144,7 +145,7 @@ export function CupPage() {
         ) : pendingMatchId ? (
           <div className="flex items-center gap-3">
             <Link to={`/matches/${pendingMatchId}/live`} className="btn-primary">
-              ⚽ Matçını oyna
+              <Icon name="play" size={14} /> Matçını oyna
             </Link>
             <button
               type="button"
@@ -182,7 +183,7 @@ export function CupPage() {
       {pendingMatchId && pendingUserMatch && (
         <div className="mb-5 rounded-lg border border-win/50 bg-win/5 p-4">
           <p className="mb-2 text-[0.65rem] font-bold tracking-wide text-win uppercase">
-            ⚽ Sənin matçın — {bracket.currentRound !== null ? CUP_ROUND_LABELS[bracket.currentRound] : ''}
+            Sənin matçın — {bracket.currentRound !== null ? CUP_ROUND_LABELS[bracket.currentRound] : ''}
           </p>
           <div className="flex items-center gap-3">
             <TeamCrest name={pendingUserMatch.homeTeamName} size="sm" />
@@ -219,9 +220,9 @@ export function CupPage() {
 function Groups({ groups }: { groups: CupGroup[] }) {
   return (
     <section className="mb-6">
-      <h3 className="mb-3 text-sm font-semibold">Qrup mərhələsi</h3>
+      <h3 className="mb-3 card-title">Qrup mərhələsi</h3>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {groups.map((group) => (
           <div key={group.name} className="rounded-lg border border-line bg-panel p-3">
             <h4 className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">
@@ -264,7 +265,7 @@ function Groups({ groups }: { groups: CupGroup[] }) {
 
 function Bracket({ bracket }: { bracket: CupBracket }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
       {KNOCKOUT_ROUNDS.map((round) => {
         const ties = bracket.ties.filter((tie) => tie.round === round)
 

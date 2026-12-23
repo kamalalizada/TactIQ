@@ -9,6 +9,8 @@ import {
   LeagueTableCard,
   MatchHubPreview,
   MatchInspectModal,
+  NewsCard,
+  PressCard,
   QuickStatsRow,
   SeasonBanner,
   TransferCard,
@@ -116,6 +118,20 @@ export function DashboardPage() {
         <WeekProgressBar currentWeek={domestic.currentWeek} totalWeeks={domestic.totalWeeks} />
       )}
 
+      {data.sackedBy && !data.userTeamId && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-loss/30 bg-loss/10 px-4 py-3 text-sm">
+          <span className="text-loss">
+            {data.sackedBy} idarə heyəti sizi işdən çıxardı. Save davam edir: yeni klub seçin.
+          </span>
+          <Link
+            to={`/seasons/${seasonId}/pick-team`}
+            className="rounded-lg bg-violet px-4 py-1.5 text-xs font-semibold text-white hover:bg-violet/85"
+          >
+            Yeni klub seç
+          </Link>
+        </div>
+      )}
+
       {data.userTeamId && (
         <QuickStatsRow
           userRank={userStandingsRow?.rank ?? null}
@@ -145,9 +161,9 @@ export function DashboardPage() {
       )}
 
       {/* Three columns on wide screens, folding down to one on a phone. */}
-      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
         <div className="space-y-4">
-          <LeagueTableCard standings={standings} userTeamId={data.userTeamId} />
+          <LeagueTableCard standings={standings} userTeamId={data.userTeamId} zones={domestic?.zones} />
         </div>
 
         <div className="space-y-4">
@@ -165,6 +181,10 @@ export function DashboardPage() {
 
         <div className="space-y-4">
           <MatchHubPreview match={pendingUserMatch} seasonId={seasonId} />
+
+          {data.userTeamId && <PressCard seasonId={seasonId} />}
+
+          <NewsCard seasonId={seasonId} />
 
           {data.userTeamId && (
             <ClubHub team={userTeam} seasonId={seasonId} />

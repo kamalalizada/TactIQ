@@ -12,9 +12,9 @@ public class ApiExceptionHandler : IExceptionHandler
     {
         var (status, title) = exception switch
         {
-            KeyNotFoundException => (StatusCodes.Status404NotFound, "Not found"),
-            InvalidOperationException => (StatusCodes.Status409Conflict, "Invalid operation"),
-            ArgumentException => (StatusCodes.Status400BadRequest, "Invalid request"),
+            KeyNotFoundException => (StatusCodes.Status404NotFound, "Tapılmadı"),
+            InvalidOperationException => (StatusCodes.Status409Conflict, "Bu əməliyyat mümkün deyil"),
+            ArgumentException => (StatusCodes.Status400BadRequest, "Sorğu yanlışdır"),
             _ => (0, string.Empty)
         };
 

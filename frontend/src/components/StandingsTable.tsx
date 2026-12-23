@@ -1,24 +1,60 @@
 import { TeamCrest } from '@/components/ui/TeamCrest'
-import type { StandingsRow } from '@/types'
+import { zoneFor, zonesShown } from '@/lib/leagues'
+import type { LeagueZones, StandingsRow } from '@/types'
 
-/** Colour band down the left edge of the table, the way league tables mark qualification. */
-function zoneFor(rank: number, teamCount: number) {
-  if (rank <= 2) return { bar: 'bg-win', label: 'champions' }
-  if (rank <= 4) return { bar: 'bg-accent', label: 'europa' }
-  if (rank > teamCount - 2) return { bar: 'bg-loss', label: 'relegation' }
-  return { bar: 'bg-transparent', label: null }
+/** A result as Azerbaijani tables print it: Q(ələbə), H(eç-heçə), M(əğlubiyyət). */
+const FORM: Record<string, { letter: string; tone: string; word: string }> = {
+  W: { letter: 'Q', tone: 'bg-win/90 text-bg', word: 'Qələbə' },
+  D: { letter: 'H', tone: 'bg-draw/90 text-bg', word: 'Heç-heçə' },
+  L: { letter: 'M', tone: 'bg-loss/90 text-white', word: 'Məğlubiyyət' },
 }
+
+function FormCell({ form }: { form: string }) {
+  return (
+    <span className="flex justify-end gap-0.5">
+      {[...form].map((result, i) => {
+        const f = FORM[result]
+        if (!f) return null
+        return (
+          <span
+            key={i}
+            title={f.word}
+            className={`inline-flex h-4 w-4 items-center justify-center rounded-sm text-[0.6rem] font-bold ${f.tone}`}
+          >
+            {f.letter}
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
+/** Column heads as Azerbaijani tables print them, with the word behind each. */
+const HEADINGS: [string, string][] = [
+  ['O', 'Oyun'],
+  ['Q', 'Qələbə'],
+  ['H', 'Heç-heçə'],
+  ['M', 'Məğlubiyyət'],
+  ['VQ', 'Vurulan qol'],
+  ['BQ', 'Buraxılan qol'],
+  ['F', 'Fərq'],
+]
 
 export function StandingsTable({
   rows,
   userTeamId,
   /** Caps the height so a dashboard card keeps its shape; a full page sets it false. */
   scroll = true,
+  /** What each end of the table leads to; without it the table has no bands. */
+  zones,
 }: {
   rows: StandingsRow[]
   userTeamId?: string | null
   scroll?: boolean
+  zones?: LeagueZones | null
 }) {
+  // The dashboard card is too narrow for it; the full table shows it.
+  const showForm = !scroll
   // A full-page table can afford taller rows and larger type than a card can.
   const rowHeight = scroll ? 'h-[38px]' : 'h-[52px]'
   const textSize = scroll ? 'text-sm' : 'text-base'
@@ -32,19 +68,24 @@ export function StandingsTable({
             <tr>
               <th className="py-2 pr-2 pl-4 text-left font-medium">#</th>
               <th className="px-2 py-2 text-left font-medium">Komanda</th>
-              {['P', 'W', 'D', 'L', 'GF', 'GA', 'GD'].map((heading) => (
-                <th key={heading} className="px-2 py-2 text-right font-medium">
+              {HEADINGS.map(([heading, meaning]) => (
+                <th key={heading} title={meaning} className="px-2 py-2 text-right font-medium">
                   {heading}
                 </th>
               ))}
-              <th className="py-2 pr-4 pl-2 text-right font-medium text-ink">PTS</th>
+              <th title="Xal" className={`py-2 pl-2 text-right font-medium text-ink ${showForm ? 'pr-2' : 'pr-4'}`}>X</th>
+              {showForm && (
+                <th title="Son 5 nəticə, sonuncusu sağda" className="py-2 pr-4 pl-2 text-right font-medium">
+                  Forma
+                </th>
+              )}
             </tr>
           </thead>
 
           <tbody>
             {rows.map((row) => {
               const isUser = row.teamId === userTeamId
-              const zone = zoneFor(row.rank, rows.length)
+              const zone = zoneFor(row.rank, rows.length, zones)
 
               return (
                 <tr
@@ -56,7 +97,7 @@ export function StandingsTable({
                   <td className="relative py-0 pr-2 pl-4 text-muted">
                     <span
                       aria-hidden
-                      className={`absolute top-0 bottom-0 left-0 w-[3px] ${zone.bar}`}
+                      className={`absolute top-0 bottom-0 left-0 w-[3px] ${zone?.bar ?? 'bg-transparent'}`}
                     />
                     {row.rank}
                   </td>
@@ -75,7 +116,12 @@ export function StandingsTable({
                   <td className="px-2 text-right text-muted">
                     {row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}
                   </td>
-                  <td className="py-0 pr-4 pl-2 text-right font-bold">{row.points}</td>
+                  <td className={`py-0 pl-2 text-right font-bold ${showForm ? 'pr-2' : 'pr-4'}`}>{row.points}</td>
+                  {showForm && (
+                    <td className="py-0 pr-4 pl-2">
+                      <FormCell form={row.form ?? ''} />
+                    </td>
+                  )}
                 </tr>
               )
             })}
@@ -84,9 +130,9 @@ export function StandingsTable({
       </div>
 
       <div className="mt-2.5 flex flex-wrap gap-4 text-[0.7rem] text-muted">
-        <Key colour="bg-win" label="Çempionlar Liqası" />
-        <Key colour="bg-accent" label="Avropa Liqası" />
-        <Key colour="bg-loss" label="Düşmə Zonası" />
+        {zonesShown(rows.length, zones).map((zone) => (
+          <Key key={zone.label} colour={zone.bar} label={zone.label} />
+        ))}
       </div>
     </div>
   )

@@ -33,7 +33,7 @@ public class CupService(
 
         var leagues = season.Competitions.Where(c => c.Kind == CompetitionKind.League).ToList();
         if (leagues.Count == 0 || leagues.Any(l => !l.IsFinished))
-            throw new InvalidOperationException("Every domestic league must finish before the Champions League starts.");
+            throw new InvalidOperationException("Çempionlar Liqası başlamazdan əvvəl bütün liqalar bitməlidir.");
 
         var qualifiers = await QualifiersAsync(leagues, ct);
 
@@ -146,10 +146,10 @@ public class CupService(
         RefuseNewFormat(season);
 
         var competition = season.Competitions.FirstOrDefault(c => c.Kind == CompetitionKind.ChampionsLeague)
-                          ?? throw new InvalidOperationException("The Champions League has not been drawn yet.");
+                          ?? throw new InvalidOperationException("Çempionlar Liqasının püşkü hələ atılmayıb.");
 
         if (competition.CurrentRound is not { } round)
-            throw new InvalidOperationException("The Champions League is already finished.");
+            throw new InvalidOperationException("Çempionlar Liqası artıq bitib.");
 
         var matches = await CupMatchesAsync(competition.Id, tracked: true, ct);
 
@@ -188,7 +188,7 @@ public class CupService(
                 break;
         }
 
-        return lastResult ?? throw new InvalidOperationException("Cannot simulate all: tournament already finished.");
+        return lastResult ?? throw new InvalidOperationException("Turnir artıq bitib.");
     }
 
     /// <summary>Group games run a week at a time so the manager can play their own.</summary>
@@ -216,7 +216,7 @@ public class CupService(
             }
 
             if (!match.IsPlayed)
-                SeasonService.ApplyResult(match, matchEngine.SimulateInstant(match.HomeTeam, match.AwayTeam));
+                SeasonService.ApplyResult(match, matchEngine.SimulateInstant(match.HomeTeam, match.AwayTeam, season.UserTeamId));
 
             simulated.Add(match);
         }
@@ -275,7 +275,7 @@ public class CupService(
                 continue;
             }
 
-            SeasonService.ApplyResult(match, matchEngine.SimulateInstant(match.HomeTeam, match.AwayTeam));
+            SeasonService.ApplyResult(match, matchEngine.SimulateInstant(match.HomeTeam, match.AwayTeam, season.UserTeamId));
             simulated.Add(match);
         }
 
@@ -585,7 +585,7 @@ public class CupService(
         return await query
             .Include(s => s.Competitions)
             .FirstOrDefaultAsync(s => s.Id == seasonId && s.UserId == userId, ct)
-        ?? throw new KeyNotFoundException($"Season {seasonId} was not found.");
+        ?? throw new KeyNotFoundException("Mövsüm tapılmadı.");
     }
 
     private Task<List<Match>> CupMatchesAsync(Guid competitionId, CancellationToken ct) =>

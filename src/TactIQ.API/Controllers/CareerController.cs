@@ -18,6 +18,11 @@ public class CareerController(ICareerService career) : ControllerBase
     public async Task<ActionResult<CareerDto>> Get(Guid seasonId, CancellationToken ct) =>
         Ok(await career.GetAsync(UserId, seasonId, ct));
 
+    /// <summary>Every finished league and cup of the save: champions and top scorers.</summary>
+    [HttpGet("history")]
+    public async Task<ActionResult<HistoryDto>> History(Guid seasonId, CancellationToken ct) =>
+        Ok(await career.GetHistoryAsync(UserId, seasonId, ct));
+
     /// <summary>
     /// Closes the season and opens the next one: squads age, careers end,
     /// youth players come through and the fixtures are redrawn. The squad, the

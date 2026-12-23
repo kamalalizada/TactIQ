@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { careerApi, competitionApi, cupApi, europeApi, seasonApi, transferApi } from '@/api/endpoints'
+import { isClubLeague } from '@/lib/leagues'
 import { CompetitionKind, GameMode, type Match, type SeasonRollover } from '@/types'
 
 export function useDashboard() {
@@ -75,9 +76,9 @@ export function useDashboard() {
 
   // A season runs several domestic leagues. The dashboard follows the one the
   // managed club plays in, unless the manager has picked another to look at.
-  const userTeamCountry = teams.data?.find((team) => team.id === season.data?.userTeamId)?.country
+  const managedClub = teams.data?.find((team) => team.id === season.data?.userTeamId)
   const ownLeague =
-    leagues?.find((competition) => competition.country === userTeamCountry) ?? leagues?.[0]
+    leagues?.find((competition) => isClubLeague(competition, managedClub)) ?? leagues?.[0]
   const domestic =
     (pickedLeagueId ? leagues?.find((competition) => competition.id === pickedLeagueId) : null) ??
     ownLeague
@@ -130,6 +131,9 @@ export function useDashboard() {
       queryClient.invalidateQueries({ queryKey: ['europe'] })
       queryClient.invalidateQueries({ queryKey: ['statistics', seasonId] })
       queryClient.invalidateQueries({ queryKey: ['cup', seasonId] })
+      queryClient.invalidateQueries({ queryKey: ['news', seasonId] })
+      queryClient.invalidateQueries({ queryKey: ['press', seasonId] })
+      queryClient.invalidateQueries({ queryKey: ['news-unread', seasonId] })
 
       const league = results.find((result) => result.competitionId === competitionId)
       if (league) setViewedWeek(league.nextWeek)

@@ -14,6 +14,12 @@ public class Competition
     /// <summary>Country for a domestic league; null for continental competitions.</summary>
     public string? Country { get; set; }
 
+    /// <summary>For a domestic league, the tier it is: 1 for the top flight.</summary>
+    public int Division { get; set; } = 1;
+
+    /// <summary>The key the league's money is looked up by; see <see cref="Team.LeagueKey"/>.</summary>
+    public string? LeagueKey => Country is null ? null : Leagues.Key(Country, Division);
+
     public CompetitionKind Kind { get; set; }
 
     public int TeamCount { get; set; }

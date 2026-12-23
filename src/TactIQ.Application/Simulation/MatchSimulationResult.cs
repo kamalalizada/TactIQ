@@ -16,11 +16,15 @@ public record MatchSimulationResult(
     int HomeGoals,
     int AwayGoals,
     IReadOnlyList<SimulatedEvent> Events,
-    IReadOnlyList<PlayerAftermath> Aftermath);
+    IReadOnlyList<PlayerAftermath> Aftermath,
+    MatchStatistics? Statistics = null);
 
 public record PlayerAftermath(
     Guid PlayerId,
     int Condition,
     bool Injured,
     bool SentOff,
-    int YellowCards);
+    int YellowCards,
+    int Minutes = 0,
+    double? Rating = null,
+    InjuryKind InjuryKind = InjuryKind.None);

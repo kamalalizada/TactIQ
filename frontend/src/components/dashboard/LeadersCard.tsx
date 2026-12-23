@@ -24,7 +24,7 @@ export function LeadersCard({
   return (
     <section className="glass-card">
       <header className="mb-3 flex items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold">Bombardirlər və Assistlər</h3>
+        <h3 className="card-title">Bombardirlər və Assistlər</h3>
         <Link
           to={`/seasons/${seasonId}/statistics`}
           className="shrink-0 text-xs text-accent hover:underline"
@@ -38,7 +38,7 @@ export function LeadersCard({
           Matçlar oynanandan sonra burada statistika görünəcək.
         </p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Column
             title="Qol"
             rows={inLeague(statistics.topScorers).slice(0, 5)}

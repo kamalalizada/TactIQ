@@ -166,4 +166,51 @@ public class AiTransferPolicyTests
         // The keepers are the thinnest part of this squad by some way.
         Assert.Equal(Position.GK, AiTransferPolicy.WeakestLine(club));
     }
+
+    private static Player Named(Team club, string name) => club.Players.Single(p => p.Name == name);
+
+    [Fact]
+    public void ARegularOutForMonthsWithNoDeputyIsAnUrgentNeed()
+    {
+        var club = Club();
+        // DEF0 (78) is one of the eleven best; the next centre-back outside
+        // them is DEF2 (72), too far below to cover.
+        Named(club, "DEF0").MatchesInjured = 10;
+
+        var need = AiTransferPolicy.UrgentNeed(club);
+
+        Assert.Equal(new AiTransferPolicy.Need(Position.DEF, 75, AiTransferPolicy.OldestSigning), need);
+    }
+
+    [Fact]
+    public void AShortInjuryCanWaitForTheSummer()
+    {
+        var club = Club();
+        Named(club, "DEF0").MatchesInjured = AiTransferPolicy.LongInjury - 1;
+
+        Assert.Null(AiTransferPolicy.UrgentNeed(club));
+    }
+
+    [Fact]
+    public void AFitDeputyCloseEnoughCoversTheLongInjury()
+    {
+        var club = Club();
+        Named(club, "DEF0").MatchesInjured = 10;
+        club.Players.Add(new Player
+        {
+            Id = Guid.NewGuid(), TeamId = club.Id, Name = "Deputy", Position = Position.DEF, Age = 27,
+            Overall = 78 - AiTransferPolicy.CoverMargin
+        });
+
+        Assert.Null(AiTransferPolicy.UrgentNeed(club));
+    }
+
+    [Fact]
+    public void AReserveOutForMonthsIsNoUrgentNeed()
+    {
+        var club = Club();
+        Named(club, "DEF6").MatchesInjured = 20;
+
+        Assert.Null(AiTransferPolicy.UrgentNeed(club));
+    }
 }

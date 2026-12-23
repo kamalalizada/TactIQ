@@ -110,6 +110,28 @@ public static class PrizeMoney
         };
     }
 
+    /// <summary>
+    /// What winning a round of a country's cup pays, as a share of that
+    /// league's title purse, so a cup run matters most where the league pays
+    /// least. Both finalists are paid; the winner the larger share. A run to
+    /// the trophy is worth about an eighth of winning the league.
+    /// </summary>
+    public static decimal ForDomesticCupRound(string? country, CupRound round, bool won = false)
+    {
+        var share = round switch
+        {
+            CupRound.FirstRound => 0.005m,
+            CupRound.RoundOf32 => 0.0075m,
+            CupRound.RoundOf16 => 0.01m,
+            CupRound.QuarterFinal => 0.015m,
+            CupRound.SemiFinal => 0.025m,
+            CupRound.Final => won ? 0.08m : 0.03m,
+            _ => 0m
+        };
+
+        return Round(PurseFor(country).Champions * share);
+    }
+
     /// <summary>The old format's rounds in the order they were played.</summary>
     private static readonly CupRound[] OldCupOrder =
         [CupRound.GroupStage, CupRound.RoundOf16, CupRound.QuarterFinal, CupRound.SemiFinal, CupRound.Final];
@@ -134,8 +156,23 @@ public static class PrizeMoney
         return total;
     }
 
-    private static LeaguePurse PurseFor(string? country) =>
-        country is not null && Purses.TryGetValue(country, out var purse) ? purse : Default;
+    /// <summary>What a second division's purse is against its country's top flight.</summary>
+    public const decimal SecondDivisionShare = 0.15m;
+
+    /// <summary>The purse for a league key: "England", or "England 2" for the tier below.</summary>
+    private static LeaguePurse PurseFor(string? league)
+    {
+        if (league is null)
+            return Default;
+
+        var (country, division) = LeagueKeys.Split(league);
+        var top = Purses.TryGetValue(country, out var purse) ? purse : Default;
+        if (division <= 1)
+            return top;
+
+        var s = SecondDivisionShare;
+        return new LeaguePurse(top.Win * s, top.Draw * s, top.Champions * s, top.Bottom * s);
+    }
 
     /// <summary>Prize money is announced in round figures, not to the euro.</summary>
     private static decimal Round(decimal amount) =>

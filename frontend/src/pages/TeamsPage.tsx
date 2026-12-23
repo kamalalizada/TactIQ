@@ -44,12 +44,12 @@ export function TeamsPage() {
     <Shell>
       <div className="mb-6">
         <Link to={`/seasons/${seasonId}`} className="text-xs text-muted hover:text-accent">
-          ← Dashboard
+          ← İdarə paneli
         </Link>
-        <h2 className="mt-1 text-2xl font-bold tracking-tight">All Teams</h2>
+        <h2 className="page-title mt-1">Bütün komandalar</h2>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {teams.data?.map((team) => (
           <TeamCard
             key={team.id}

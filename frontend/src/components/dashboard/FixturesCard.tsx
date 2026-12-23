@@ -23,7 +23,7 @@ export function FixturesCard({
 }: FixturesCardProps) {
   return (
     <section className="glass-card flex flex-col">
-      <h3 className="mb-3 text-sm font-semibold">Bu Həftənin Matçları</h3>
+      <h3 className="mb-3 card-title">Bu Həftənin Matçları</h3>
 
       <div className="flex-1">
         {fixtures.isPending && <Spinner />}

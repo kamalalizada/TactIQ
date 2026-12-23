@@ -88,8 +88,7 @@ public class GuestService(
 
         if (!result.Succeeded)
         {
-            throw new InvalidOperationException(
-                string.Join(" ", result.Errors.Select(e => e.Description)));
+            throw new InvalidOperationException("Qonaq hesabı yaradılmadı. Bir az sonra yenidən cəhd edin.");
         }
 
         return auth.CreateGuestToken(user);

@@ -14,8 +14,10 @@ public static class EuropeanAllocation
 
     /// <summary>
     /// Each league's places, as UEFA's 2026/27 access list gives them from the
-    /// 2025 association ranking, in ranking order. A domestic cup winner's
-    /// place goes to the next club in the league, since there are no cups.
+    /// 2025 association ranking, in ranking order. A country's cup winner
+    /// takes its first Europa League place; if he has already qualified
+    /// through the league, or the save has no cup yet, it goes to the next
+    /// club in the table.
     /// Qualifying rounds are not played, so a club entering them goes straight
     /// into the league phase. England and Spain carry 2026/27's two European
     /// Performance Spots.
@@ -65,8 +67,10 @@ public static class EuropeanAllocation
     }
 
     /// <param name="rankingByCountry">Each league's clubs, best first.</param>
+    /// <param name="cupWinners">Each country's cup winner, where there was one.</param>
     public static IReadOnlyDictionary<CompetitionKind, IReadOnlyList<Guid>> Pick(
-        IReadOnlyDictionary<string, IReadOnlyList<Guid>> rankingByCountry)
+        IReadOnlyDictionary<string, IReadOnlyList<Guid>> rankingByCountry,
+        IReadOnlyDictionary<string, Guid>? cupWinners = null)
     {
         var picked = Competitions.ToDictionary(k => k, _ => new List<Guid>());
         var taken = new HashSet<Guid>();
@@ -91,7 +95,22 @@ public static class EuropeanAllocation
                     _ => uecl
                 };
 
-                for (var i = 0; i < places && picked[kind].Count < SizeOf(kind); i++)
+                var start = 0;
+
+                // The cup winner's place comes first, unless the league has
+                // already put him in the Champions League. He need not be in
+                // the top flight's table: a second-division club that wins
+                // the cup goes to Europe on it.
+                if (kind == CompetitionKind.EuropaLeague && places > 0
+                    && cupWinners is not null && cupWinners.TryGetValue(country, out var winner)
+                    && picked[kind].Count < SizeOf(kind)
+                    && taken.Add(winner))
+                {
+                    picked[kind].Add(winner);
+                    start = 1;
+                }
+
+                for (var i = start; i < places && picked[kind].Count < SizeOf(kind); i++)
                 {
                     if (TakeNext(country) is { } club)
                         picked[kind].Add(club);

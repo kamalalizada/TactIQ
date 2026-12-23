@@ -238,7 +238,7 @@ export function TokenFace({
       </span>
 
       <span
-        className={`max-w-[8rem] truncate font-pitch text-[1.2rem] leading-tight font-bold tracking-wide text-white uppercase ${PITCH_TEXT_EDGE}`}
+        className={`max-w-[3.75rem] truncate font-pitch text-[0.75rem] leading-tight sm:max-w-[8rem] sm:text-[1.2rem] font-bold tracking-wide text-white uppercase ${PITCH_TEXT_EDGE}`}
       >
         {lastName(player.name)}
       </span>

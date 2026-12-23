@@ -1,3 +1,4 @@
+using TactIQ.Domain.Entities;
 using TactIQ.Domain.Enums;
 
 namespace TactIQ.Application.Seasons;
@@ -29,7 +30,25 @@ public record CompetitionSummaryDto(
     CupRound? CurrentRound,
     Guid? WinnerTeamId,
     string? WinnerTeamName,
-    bool IsFinished);
+    bool IsFinished,
+    /// <summary>For a league, the tier it is: 1 for the top flight.</summary>
+    int Division = 1,
+    /// <summary>For a league, what each end of its table leads to.</summary>
+    LeagueZonesDto? Zones = null);
+
+/// <summary>
+/// How many places at each end of a league table lead somewhere: the
+/// country's European places by its access list, promotion to the tier above
+/// (outright, then the play-off places after them) and relegation to the one
+/// below, each zero where there is none.
+/// </summary>
+public record LeagueZonesDto(
+    int ChampionsLeague,
+    int EuropaLeague,
+    int ConferenceLeague,
+    int Promotion,
+    int Relegation,
+    int Playoff = 0);
 
 public record SeasonSummaryDto(
     Guid Id,
@@ -39,7 +58,9 @@ public record SeasonSummaryDto(
     string? UserTeamName,
     bool IsFinished,
     DateTime CreatedAt,
-    IReadOnlyList<CompetitionSummaryDto> Competitions);
+    IReadOnlyList<CompetitionSummaryDto> Competitions,
+    /// <summary>The club that dismissed the manager, until he takes another job.</summary>
+    string? SackedBy = null);
 
 public record PlayerDto(
     Guid Id,
@@ -73,7 +94,30 @@ public record PlayerDto(
     int MatchesInjured,
     int MatchesSuspended,
     int YellowCards,
-    bool IsAvailable);
+    bool IsAvailable,
+    /// <summary>Recent form on the 1–10 scale of a match rating.</summary>
+    double Form = 6.5,
+    /// <summary>How the player feels, 0–100; 65 is content.</summary>
+    int Morale = 65,
+    /// <summary>Weekly wage in euros.</summary>
+    decimal Wage = 0,
+    /// <summary>Seasons left on his contract, counting this one.</summary>
+    int ContractYears = 1,
+    InjuryKind Injury = InjuryKind.None,
+    /// <summary>The club that owns him, while he plays here on loan.</summary>
+    Guid? LoanedFromTeamId = null,
+    /// <summary>Matches he has played a part in this season.</summary>
+    int SeasonAppearances = 0,
+    /// <summary>True when the ratings are the manager's estimate, not a scout's report.</summary>
+    bool IsEstimate = false,
+    /// <summary>He has asked his club to sell him.</summary>
+    bool TransferRequested = false,
+    /// <summary>The manager has told him he will play in the next match.</summary>
+    bool PlayingTimePromised = false,
+    /// <summary>A promise to him was broken this season, so he believes no other.</summary>
+    bool PromiseBroken = false,
+    /// <summary>How far his rating moved last summer; null before his first summer in the save.</summary>
+    int? RatingChange = null);
 
 public record TeamDto(
     Guid Id,
@@ -84,7 +128,53 @@ public record TeamDto(
     double AttackRating,
     double DefenseRating,
     double TeamOverall,
-    IReadOnlyList<PlayerDto> Players);
+    IReadOnlyList<PlayerDto> Players,
+    TeamInstructionsDto Instructions,
+    /// <summary>The tier of the country's pyramid the club plays in: 1 for the top flight.</summary>
+    int Division = 1,
+    /// <summary>How hard the club trains: Low, Normal or High.</summary>
+    InstructionLevel Training = InstructionLevel.Normal,
+    /// <summary>The named set-piece takers; null leaves it to the best man on the pitch.</summary>
+    Guid? CornerTakerId = null,
+    Guid? FreeKickTakerId = null,
+    Guid? PenaltyTakerId = null,
+    /// <summary>The captain: the man named, or the natural leader while none is.</summary>
+    Guid? CaptainId = null);
+
+/// <summary>The managed club's training load.</summary>
+public record SetTrainingRequest(InstructionLevel Level);
+
+/// <summary>The managed club's set-piece takers; a null leaves that one to the best man on the pitch.</summary>
+public record SetCaptainRequest(Guid PlayerId);
+
+public record SetPieceTakersRequest(Guid? CornerTakerId, Guid? FreeKickTakerId, Guid? PenaltyTakerId);
+
+/// <summary>The manager's five standing instructions.</summary>
+public record TeamInstructionsDto(
+    InstructionLevel Pressing,
+    InstructionLevel Tempo,
+    InstructionLevel Width,
+    InstructionLevel DefensiveLine,
+    InstructionLevel Directness)
+{
+    public static TeamInstructionsDto From(TeamInstructions i) =>
+        new(i.Pressing, i.Tempo, i.Width, i.DefensiveLine, i.Directness);
+
+    public void ApplyTo(TeamInstructions target)
+    {
+        foreach (var level in new[] { Pressing, Tempo, Width, DefensiveLine, Directness })
+        {
+            if (!Enum.IsDefined(level))
+                throw new ArgumentException("Tapşırığın səviyyəsi yanlışdır.");
+        }
+
+        target.Pressing = Pressing;
+        target.Tempo = Tempo;
+        target.Width = Width;
+        target.DefensiveLine = DefensiveLine;
+        target.Directness = Directness;
+    }
+}
 
 public record MatchEventDto(
     int Minute,
@@ -131,7 +221,9 @@ public record StandingsRowDto(
     int GoalsFor,
     int GoalsAgainst,
     int GoalDifference,
-    int Points);
+    int Points,
+    /// <summary>The last five results in this competition, oldest first: W, D or L.</summary>
+    string Form = "");
 
 public record SimulateWeekResult(
     Guid CompetitionId,

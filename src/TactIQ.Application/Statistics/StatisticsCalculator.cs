@@ -1,3 +1,4 @@
+using TactIQ.Application.Simulation;
 using TactIQ.Domain.Entities;
 using TactIQ.Domain.Enums;
 
@@ -17,6 +18,7 @@ public class StatisticsCalculator : IStatisticsCalculator
         var scorers = Rank(tallies, t => t.Goals, chartSize);
         var assists = Rank(tallies, t => t.Assists, chartSize);
         var booked = Rank(tallies, t => t.YellowCards * 2 + t.RedCards * 5, chartSize);
+        var rated = TopRated(tallies, chartSize);
 
         var totalGoals = played.Sum(m => m.HomeGoals + m.AwayGoals);
         var cleanSheets = played.Count(m => m.HomeGoals == 0) + played.Count(m => m.AwayGoals == 0);
@@ -30,7 +32,65 @@ public class StatisticsCalculator : IStatisticsCalculator
             totalGoals,
             played.Count == 0 ? 0 : Math.Round(totalGoals / (double)played.Count, 2),
             cleanSheets,
-            DescribeBiggestWin(played));
+            DescribeBiggestWin(played),
+            rated,
+            BuildTeamXg(teams, played));
+    }
+
+    /// <summary>
+    /// Best average match rating among those who have played enough: at least
+    /// three matches and two in five of the most anyone has been rated in.
+    /// </summary>
+    private static IReadOnlyList<PlayerStatRow> TopRated(List<Tally> tallies, int size)
+    {
+        var most = tallies.Select(t => t.Rated).DefaultIfEmpty(0).Max();
+        var enough = Math.Max(3, (int)Math.Ceiling(most * 0.4));
+
+        return tallies
+            .Where(t => t.Rated >= enough)
+            .OrderByDescending(t => t.RatingSum / t.Rated)
+            .ThenByDescending(t => t.Rated)
+            .Take(size)
+            .Select((t, i) => new PlayerStatRow(
+                i + 1, t.Player.Id, t.Player.Name, t.Player.Position, t.Team.Id, t.Team.Name,
+                t.Goals, t.Assists, t.YellowCards, t.RedCards, t.MatchesPlayed,
+                Math.Round(t.RatingSum / t.Rated, 2)))
+            .ToList();
+    }
+
+    /// <summary>Expected goals for and against each club, from the matches that kept them.</summary>
+    private static IReadOnlyList<TeamXgRow> BuildTeamXg(IReadOnlyList<Team> teams, List<Match> played)
+    {
+        var rows = teams.ToDictionary(t => t.Id, t => new TeamXgRow(t.Id, t.Name, 0, 0, 0, 0, 0));
+
+        foreach (var match in played)
+        {
+            if (MatchStatisticsStore.Read(match.StatisticsJson) is not { } s)
+                continue;
+
+            Add(match.HomeTeamId, s.Home.Xg, s.Away.Xg, match.HomeGoals, match.AwayGoals);
+            Add(match.AwayTeamId, s.Away.Xg, s.Home.Xg, match.AwayGoals, match.HomeGoals);
+        }
+
+        return rows.Values
+            .Where(r => r.Matches > 0)
+            .Select(r => r with { Xg = Math.Round(r.Xg, 1), XgAgainst = Math.Round(r.XgAgainst, 1) })
+            .OrderByDescending(r => r.Xg - r.XgAgainst)
+            .ToList();
+
+        void Add(Guid team, double xg, double against, int goals, int conceded)
+        {
+            if (!rows.TryGetValue(team, out var r))
+                return;
+            rows[team] = r with
+            {
+                Matches = r.Matches + 1,
+                Xg = r.Xg + xg,
+                XgAgainst = r.XgAgainst + against,
+                Goals = r.Goals + goals,
+                GoalsAgainst = r.GoalsAgainst + conceded
+            };
+        }
     }
 
     public HeadToHeadSummary HeadToHead(Team teamA, Team teamB, IReadOnlyList<Match> matches)
@@ -105,6 +165,22 @@ public class StatisticsCalculator : IStatisticsCalculator
                 }
             }
 
+            // A match that kept its statistics knows who was on the pitch and
+            // how each one rated; an older one only knows who did something.
+            if (MatchStatisticsStore.Read(match.StatisticsJson) is { } stats)
+            {
+                appeared = stats.Players
+                    .Where(l => l.Minutes > 0 && byPlayer.ContainsKey(l.PlayerId))
+                    .Select(l => l.PlayerId)
+                    .ToHashSet();
+
+                foreach (var line in stats.Players.Where(l => l.Rating is not null && byPlayer.ContainsKey(l.PlayerId)))
+                {
+                    byPlayer[line.PlayerId].RatingSum += line.Rating!.Value;
+                    byPlayer[line.PlayerId].Rated++;
+                }
+            }
+
             foreach (var playerId in appeared)
                 byPlayer[playerId].MatchesPlayed++;
         }
@@ -145,6 +221,7 @@ public class StatisticsCalculator : IStatisticsCalculator
             var recent = played
                 .Where(m => m.HomeTeamId == team.Id || m.AwayTeamId == team.Id)
                 .OrderByDescending(m => m.WeekNumber)
+                .ThenByDescending(m => m.Day)
                 .Take(formLength)
                 .ToList();
 
@@ -167,6 +244,8 @@ public class StatisticsCalculator : IStatisticsCalculator
 
             return new TeamFormRow(team.Id, team.Name, form, scored, conceded, points);
         })
+        // A cup's entrants include clubs with a bye; a club with no result has no form.
+        .Where(f => f.Form.Count > 0)
         .OrderByDescending(f => f.PointsFromForm)
         .ThenByDescending(f => f.GoalsFor - f.GoalsAgainst)
         .ToList();
@@ -193,5 +272,7 @@ public class StatisticsCalculator : IStatisticsCalculator
         public int YellowCards { get; set; }
         public int RedCards { get; set; }
         public int MatchesPlayed { get; set; }
+        public double RatingSum { get; set; }
+        public int Rated { get; set; }
     }
 }

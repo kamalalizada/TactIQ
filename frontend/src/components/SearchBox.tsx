@@ -4,9 +4,12 @@ import { useNavigate } from 'react-router-dom'
 
 import { seasonApi } from '@/api/endpoints'
 import { PositionBadge } from '@/components/ui/Badge'
+import { Icon } from '@/components/ui/Icon'
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { useActiveSeason } from '@/lib/useActiveSeason'
+import { shownRating } from '@/lib/scouting'
 import { ROLE_LABELS, type PlayerHit, type TeamHit } from '@/types'
+import { countryName } from '@/lib/countries'
 
 /**
  * Finding a club or a player from anywhere in the app.
@@ -63,9 +66,9 @@ export function SearchBox() {
         <span className="sr-only">Axtarış</span>
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted"
+          className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-muted"
         >
-          ⌕
+          <Icon name="search" size={16} />
         </span>
         <input
           type="search"
@@ -78,12 +81,12 @@ export function SearchBox() {
           onFocus={() => setOpen(true)}
           onKeyDown={(event) => event.key === 'Escape' && setOpen(false)}
           placeholder={seasonId ? 'Komanda və ya oyunçu axtar' : 'Əvvəlcə mövsüm seçin'}
-          className="w-full rounded-lg border border-line bg-panel py-1.5 pr-3 pl-8 text-sm outline-none placeholder:text-muted/60 focus:border-violet disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-10 w-full rounded-xl border border-line bg-panel/80 pr-3 pl-10 text-sm transition-colors outline-none placeholder:text-muted/60 hover:border-muted/30 focus:border-violet disabled:cursor-not-allowed disabled:opacity-50"
         />
       </label>
 
       {open && query.trim().length >= 2 && (
-        <div className="absolute top-full right-0 left-0 z-40 mt-1 max-h-96 overflow-y-auto rounded-lg border border-line bg-panel shadow-2xl">
+        <div className="absolute top-full right-0 left-0 z-40 mt-2 max-h-96 overflow-y-auto rounded-2xl border border-line bg-panel shadow-2xl shadow-black/60">
           {results.isPending && <p className="px-3 py-3 text-sm text-muted">Axtarılır…</p>}
 
           {nothingFound && (
@@ -158,7 +161,7 @@ function TeamRow({ team, onPick }: { team: TeamHit; onPick: () => void }) {
       >
         <TeamCrest name={team.name} logoUrl={team.logoUrl} />
         <span className="min-w-0 flex-1 truncate">{team.name}</span>
-        <span className="shrink-0 text-[0.7rem] text-muted">{team.country}</span>
+        <span className="shrink-0 text-[0.7rem] text-muted">{countryName(team.country)}</span>
         <span className="w-7 shrink-0 text-right font-bold">
           {Math.round(team.teamOverall)}
         </span>
@@ -186,7 +189,7 @@ function PlayerRow({ player, onPick }: { player: PlayerHit; onPick: () => void }
         <span className="hidden w-24 shrink-0 truncate text-right text-[0.7rem] text-muted sm:block">
           {player.teamName}
         </span>
-        <span className="w-7 shrink-0 text-right font-bold">{player.overall}</span>
+        <span className="w-9 shrink-0 text-right font-bold">{shownRating(player)}</span>
       </button>
     </li>
   )

@@ -9,6 +9,7 @@ import { lastLeague } from '@/lib/lastLeague'
 import { Badge } from '@/components/ui/Badge'
 import { Modal } from '@/components/ui/Modal'
 import { CompetitionKind, GameMode, type SeasonSummary } from '@/types'
+import { Icon } from '@/components/ui/Icon'
 
 export function LeaguesPage() {
   const queryClient = useQueryClient()
@@ -29,7 +30,7 @@ export function LeaguesPage() {
   return (
     <Shell>
       <div className="mb-5 flex items-center justify-between gap-4">
-        <h2 className="text-xl font-bold tracking-tight">Mövsümlərim</h2>
+        <h2 className="page-title">Mövsümlərim</h2>
         <Link
           to="/seasons/new"
           aria-label="Yeni mövsüm"
@@ -45,11 +46,11 @@ export function LeaguesPage() {
 
       {leagues.data?.length === 0 && (
         <div className="rounded-lg border border-line bg-panel py-14 text-center">
-          <p className="text-3xl">⚽</p>
+          <Icon name="ball" size={36} className="mx-auto text-muted" />
           <p className="mt-3 font-semibold">Hələ mövsümünüz yoxdur</p>
           <p className="mt-1 text-sm text-muted">Menecer karyeranıza başlamaq üçün ilk mövsümü yaradın.</p>
           <Link to="/seasons/new" className="btn-primary mt-5">
-            Create your first league
+            İlk mövsümü yarat
           </Link>
         </div>
       )}
@@ -98,7 +99,8 @@ function LeagueCard({ league, onDelete }: { league: SeasonSummary; onDelete: () 
   const navigate = useNavigate()
   const isManager = league.gameMode === GameMode.ManagerMode
 
-  // Progress is measured by the domestic league, the season's backbone.
+  // Progress is measured by a domestic league: every league's rounds are
+  // spread to end in the season's last week, so any one of them will do.
   const domestic = league.competitions.find(
     (competition) => competition.kind === CompetitionKind.League,
   )
@@ -115,7 +117,7 @@ function LeagueCard({ league, onDelete }: { league: SeasonSummary; onDelete: () 
           isManager ? 'bg-win/15 text-win' : 'bg-accent/15 text-accent'
         }`}
       >
-        {isManager ? '🛡' : '👁'}
+        <Icon name={isManager ? 'teams' : 'eye'} size={20} />
       </span>
 
       <div className="min-w-0 flex-1">
@@ -136,8 +138,7 @@ function LeagueCard({ league, onDelete }: { league: SeasonSummary; onDelete: () 
               <span className="mx-1.5">·</span>
             </>
           )}
-          {league.competitions.length} liqa · Həftə {Math.min(currentWeek, totalWeeks)} /{' '}
-          {totalWeeks}
+          {league.competitions.length} liqa · mövsümün {Math.round(percent)}%-i oynanılıb
         </p>
 
         <div className="mt-2 h-1 max-w-sm overflow-hidden rounded-full bg-bg">
@@ -150,7 +151,7 @@ function LeagueCard({ league, onDelete }: { league: SeasonSummary; onDelete: () 
 
       <p className="hidden text-xs text-muted sm:block">
         Yaradılıb{' '}
-        {new Date(league.createdAt).toLocaleDateString('en-GB', {
+        {new Date(league.createdAt).toLocaleDateString('az-Latn-AZ', {
           day: 'numeric',
           month: 'short',
           year: 'numeric',
@@ -163,7 +164,7 @@ function LeagueCard({ league, onDelete }: { league: SeasonSummary; onDelete: () 
           className="btn-primary px-4 py-1.5 text-xs"
           onClick={() => navigate(`/seasons/${league.id}`)}
         >
-          Open
+          Aç
         </button>
         <button
           type="button"
@@ -171,7 +172,7 @@ function LeagueCard({ league, onDelete }: { league: SeasonSummary; onDelete: () 
           className="rounded px-2 py-1.5 text-loss transition-colors hover:bg-loss/10"
           onClick={onDelete}
         >
-          🗑
+          <Icon name="trash" size={16} />
         </button>
       </div>
     </div>

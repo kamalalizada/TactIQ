@@ -103,14 +103,83 @@ public class Player
     /// recovers over the week, so a manager has to rotate a tired squad.</summary>
     public int Condition { get; set; } = 100;
 
+    /// <summary>
+    /// Recent form, on the 1–10 scale of a match rating: a weighted mean of the
+    /// player's latest ratings, 6.5 for one who has not played yet.
+    /// </summary>
+    public double Form { get; set; } = 6.5;
+
+    /// <summary>
+    /// How the player feels, 0–100, 65 being content. Results, his own
+    /// performances and time on the bench move it; see <c>PlayerSpirit</c>.
+    /// </summary>
+    public int Morale { get; set; } = 65;
+
+    /// <summary>
+    /// Weeks in a row his morale has stayed below the mark at which he stops
+    /// talking about staying; see <c>TransferRequests</c>.
+    /// </summary>
+    public int WeeksUnhappy { get; set; }
+
+    /// <summary>
+    /// The club he has asked to leave. The request stands while he is still
+    /// there; once he moves on it lapses by itself.
+    /// </summary>
+    public Guid? TransferRequestClubId { get; set; }
+
+    public bool HasRequestedTransfer => TransferRequestClubId is { } club && club == TeamId;
+
+    /// <summary>The manager has told him he will play in the next match; see <c>Promises</c>.</summary>
+    public bool PlayingTimePromised { get; set; }
+
+    /// <summary>
+    /// The week this season the manager broke a promise to him, after which he
+    /// believes no other; 0 if none has been broken.
+    /// </summary>
+    public int PromiseBrokenWeek { get; set; }
+
+    /// <summary>
+    /// His rating when the last season ended, before the summer moved it; 0 for
+    /// a player who has not been through a summer in this save.
+    /// </summary>
+    public int LastSeasonOverall { get; set; }
+
+    /// <summary>What the club pays him each week, in euros.</summary>
+    public decimal Wage { get; set; }
+
+    /// <summary>
+    /// Years left on his contract, counting the one being played. A player on
+    /// his last year leaves for nothing at the season's end unless renewed.
+    /// A player made without one, as the academy and the tests make them, is
+    /// on a three-year deal.
+    /// </summary>
+    public int ContractYears { get; set; } = 3;
+
     /// <summary>Matches still to sit out through injury.</summary>
     public int MatchesInjured { get; set; }
+
+    /// <summary>What he is out with; None once he is fit.</summary>
+    public InjuryKind Injury { get; set; }
 
     /// <summary>Matches still to sit out through suspension.</summary>
     public int MatchesSuspended { get; set; }
 
     /// <summary>Yellow cards accumulated this season; a set number triggers a ban.</summary>
     public int YellowCards { get; set; }
+
+    /// <summary>
+    /// The club that owns him while he plays elsewhere on loan; null when he is
+    /// at his own club. He goes back to it when the season rolls over.
+    /// </summary>
+    public Guid? LoanedFromTeamId { get; set; }
+
+    public bool IsOnLoan => LoanedFromTeamId is not null;
+
+    /// <summary>
+    /// Matches he has played a part in this season, for whichever club. A young
+    /// player who plays grows; one left on the bench stands still.
+    /// </summary>
+    public int SeasonAppearances { get; set; }
 
     public bool IsAvailable => MatchesInjured == 0 && MatchesSuspended == 0;
 

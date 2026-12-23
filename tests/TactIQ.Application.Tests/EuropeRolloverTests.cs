@@ -61,7 +61,7 @@ public class EuropeRolloverTests
 
         var table = new StandingsCalculator();
         var leagues = await db.Competitions.AsNoTracking().Include(c => c.Entries)
-            .Where(c => c.SeasonId == seasonId && c.Kind == CompetitionKind.League)
+            .Where(c => c.SeasonId == seasonId && c.Kind == CompetitionKind.League && c.Division == 1)
             .ToListAsync();
 
         var expected = new List<Guid>();
@@ -79,14 +79,19 @@ public class EuropeRolloverTests
         await new SeasonRollover(db, new RoundRobinScheduleGenerator(), table).AdvanceAsync(season, new Random(1), default);
 
         var europe = await db.Competitions.AsNoTracking().Include(c => c.Entries)
-            .Where(c => c.SeasonId == seasonId && c.Kind != CompetitionKind.League)
+            .Where(c => c.SeasonId == seasonId && EuropeService.Kinds.Contains(c.Kind))
             .ToListAsync();
 
         Assert.Equal(3, europe.Count);
         Assert.All(europe, c => Assert.Null(c.WinnerTeamId));
 
         var ucl2 = europe.Single(c => c.Kind == CompetitionKind.ChampionsLeague).Entries.Select(e => e.TeamId).ToList();
-        Assert.All(expected, id => Assert.Contains(id, ucl2));
+        var uel2 = europe.Single(c => c.Kind == CompetitionKind.EuropaLeague).Entries.Select(e => e.TeamId).ToList();
+
+        // Every club a table sends to the Champions League is in it, unless the
+        // leagues claim more than it holds: the overflow goes to the Europa League.
+        Assert.Equal(Math.Min(expected.Count, ucl2.Count), expected.Count(ucl2.Contains));
+        Assert.All(expected.Where(id => !ucl2.Contains(id)), id => Assert.Contains(id, uel2));
 
         var fresh = await db.Matches.AsNoTracking()
             .Where(m => m.Competition.SeasonId == seasonId && m.Round == CupRound.LeaguePhase)

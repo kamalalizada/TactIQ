@@ -1,3 +1,5 @@
+using TactIQ.Application.Seasons;
+using TactIQ.Application.Simulation;
 using TactIQ.Domain.Enums;
 
 namespace TactIQ.Application.Live;
@@ -6,8 +8,15 @@ public enum LiveMatchStatus
 {
     Running = 0,
     Paused = 1,
-    Finished = 2
+    Finished = 2,
+    /// <summary>Stopped after the first half for the manager's team talk.</summary>
+    HalfTime = 3
 }
+
+/// <summary>A tone the manager can take at half-time, with what it tends to do.</summary>
+public record TalkOptionDto(TalkTone Tone, string Label, string Hint);
+
+public record HalfTimeTalkRequest(TalkTone Tone);
 
 public record StartLiveRequest(
     TacticalStyle Style = TacticalStyle.Balanced,
@@ -19,7 +28,8 @@ public record SubstitutionRequest(Guid PlayerOutId, Guid PlayerInId);
 public record TacticsUpdateRequest(
     TacticalStyle? Style,
     string? Formation,
-    SubstitutionRequest? Substitution);
+    SubstitutionRequest? Substitution,
+    TeamInstructionsDto? Instructions = null);
 
 public record SetSpeedRequest(int SpeedMultiplier);
 
@@ -49,7 +59,11 @@ public record LivePlayerDto(
     bool OnPitch,
     bool SentOff,
     bool Injured,
-    int YellowCards);
+    int YellowCards,
+    /// <summary>Taken off; he cannot come back on.</summary>
+    bool SubbedOff,
+    double Form = 6.5,
+    int Morale = 65);
 
 public record LiveStateDto(
     Guid MatchId,
@@ -70,4 +84,32 @@ public record LiveStateDto(
     int SpeedMultiplier,
     /// <summary>The managed side as it stands right now, for the bench sheet.</summary>
     IReadOnlyList<LivePlayerDto> Squad,
-    IReadOnlyList<LiveEventDto> Events);
+    IReadOnlyList<LiveEventDto> Events,
+    /// <summary>Both sides' numbers so far.</summary>
+    TeamStatLine HomeStats,
+    TeamStatLine AwayStats,
+    /// <summary>How each channel is going right now.</summary>
+    IReadOnlyList<LaneDuelDto> Lanes,
+    /// <summary>The eleven on the pitch for each side, for drawing them.</summary>
+    IReadOnlyList<PitchPlayerDto> HomePitch,
+    IReadOnlyList<PitchPlayerDto> AwayPitch,
+    /// <summary>The attacking moves of the minute just played, step by step.</summary>
+    IReadOnlyList<PlayMoment> Moments,
+    /// <summary>The managed side's instructions as they stand in this match.</summary>
+    TeamInstructionsDto UserInstructions,
+    /// <summary>The tones on offer while the match stands at half-time; empty otherwise.</summary>
+    IReadOnlyList<TalkOptionDto>? TalkOptions = null,
+    /// <summary>The talk given at half-time, once it has been.</summary>
+    TalkTone? HalfTimeTalk = null,
+    /// <summary>What it did for the second half, in per cent.</summary>
+    int? HalfTimeTalkPercent = null);
+
+/// <summary>A player on the pitch as the live view draws him.</summary>
+public record PitchPlayerDto(Guid Id, string Name, int ShirtNumber, PlayerRole PlayedRole);
+
+/// <summary>
+/// One channel as it stands: the chance, in per cent, that an attack by each
+/// side down it beats the other's cover. The lines change as legs tire,
+/// players come on and the managers change their instructions.
+/// </summary>
+public record LaneDuelDto(Lane Lane, double HomeChance, double AwayChance);

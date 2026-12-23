@@ -1,3 +1,4 @@
+using TactIQ.Application.Finances;
 using TactIQ.Domain.Entities;
 using TactIQ.Domain.Enums;
 
@@ -63,7 +64,11 @@ public static class YouthAcademy
             // A substitute until the manager picks him, like any new arrival.
             IsStarter = false,
             LineupSlot = 0,
-            Condition = 100
+            Condition = 100,
+
+            // A first professional contract.
+            Wage = Wages.WeeklyFor(overall, age, club.LeagueKey),
+            ContractYears = 3
         };
 
         GiveAttributes(player, overall, random);
@@ -75,7 +80,7 @@ public static class YouthAcademy
     /// Attributes around the player's rating, weighted towards what his
     /// position asks for — a young centre-back defends before he passes.
     /// </summary>
-    private static void GiveAttributes(Player player, int overall, Random random)
+    internal static void GiveAttributes(Player player, int overall, Random random)
     {
         int Near(int bias) => Math.Clamp(overall + bias + random.Next(-4, 5), 25, 92);
 
@@ -119,6 +124,6 @@ public static class YouthAcademy
         }
     }
 
-    private static string Name(Random random) =>
+    internal static string Name(Random random) =>
         $"{FirstNames[random.Next(FirstNames.Length)]} {LastNames[random.Next(LastNames.Length)]}";
 }

@@ -11,6 +11,7 @@ const ICONS: Record<number, { glyph: string; tone: string }> = {
   [MatchEventType.ShotOffTarget]: { glyph: '↗', tone: 'bg-white/5 text-muted' },
   [MatchEventType.Penalty]: { glyph: '◎', tone: 'bg-draw/15 text-draw' },
   [MatchEventType.OwnGoal]: { glyph: '⚽', tone: 'bg-loss/15 text-loss' },
+  [MatchEventType.TacticChange]: { glyph: '♟', tone: 'bg-violet/15 text-violet' },
 }
 
 /** Saves and wayward shots are colour but not news; they can be hidden. */
@@ -24,7 +25,7 @@ export function EventFeed({
   events,
   homeTeamId,
   newestFirst = false,
-  emptyLabel = 'No events yet.',
+  emptyLabel = 'Hələ hadisə yoxdur.',
 }: {
   events: (LiveEvent | MatchEvent)[]
   homeTeamId: string

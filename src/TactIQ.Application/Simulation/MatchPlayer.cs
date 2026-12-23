@@ -39,6 +39,9 @@ public class MatchPlayer(Player player)
     public bool OnPitch { get; set; } = player.IsStarter;
     public bool SentOff { get; private set; }
     public bool Injured { get; private set; }
+
+    /// <summary>Taken off by his manager; he cannot come back on.</summary>
+    public bool SubbedOff { get; set; }
     public int YellowCards { get; private set; }
 
     /// <summary>Remaining condition, 0-100. Starts at whatever the player brought
@@ -67,16 +70,41 @@ public class MatchPlayer(Player player)
 
     public Player Source => _source;
 
+    /// <summary>What this player did in this match, counted as it happens.</summary>
+    public PlayerStatLine Stats { get; } = new() { PlayerId = player.Id, TeamId = player.TeamId };
+
     /// <summary>
     /// Tiredness costs at most 25% of an attribute, and a strong player burns
     /// through it more slowly. Playing out of position costs a further share,
-    /// so a full-back asked to play up front is weaker in every department.
+    /// so a full-back asked to play up front is weaker in every department,
+    /// and form and morale move every attribute a little either way.
     /// </summary>
     private int Degraded(int attribute)
     {
-        var freshness = 0.75 + 0.25 * (Stamina / 100.0);
-        return Math.Max(1, (int)Math.Round(attribute * freshness * RoleFit));
+        var freshness = Freshness(Stamina);
+        return Math.Max(1, (int)Math.Round(attribute * freshness * RoleFit * Spirit * Talk));
     }
+
+    /// <summary>What survives of a player's attributes at this condition, 0–100.</summary>
+    public static double Freshness(double condition) => 0.75 + 0.25 * (condition / 100.0);
+
+    /// <summary>
+    /// What he would bring to a role from the kick-off, before the match tires
+    /// him further: his rating in that role, worn down by the condition he
+    /// arrives in. The computer compares this when it picks between a tired
+    /// starter and a fresher deputy.
+    /// </summary>
+    public double ReadinessFor(PlayerRole role) =>
+        _source.Overall * RoleFitness.For(NaturalRole, role) * Freshness(_source.Condition);
+
+    /// <summary>
+    /// What his form and morale do to every attribute tonight: up to 5% either
+    /// way, 1.0 for a player at the neutral mark. See <c>PlayerSpirit</c>.
+    /// </summary>
+    public double Spirit { get; } = PlayerSpirit.Factor(player.Form, player.Morale);
+
+    /// <summary>What the half-time talk did for him: 1.0 until it is given. See <see cref="HalfTimeTalk"/>.</summary>
+    public double Talk { get; set; } = 1.0;
 
     public void Drain(double baseCost)
     {
@@ -89,6 +117,7 @@ public class MatchPlayer(Player player)
     public bool Book()
     {
         YellowCards++;
+        Stats.YellowCards++;
         if (YellowCards < 2)
             return false;
 
@@ -99,12 +128,17 @@ public class MatchPlayer(Player player)
     public void SendOff()
     {
         SentOff = true;
+        Stats.RedCards++;
         OnPitch = false;
     }
 
-    public void Injure()
+    /// <summary>What he went off with; None unless <see cref="Injured"/>.</summary>
+    public InjuryKind InjuryKind { get; private set; }
+
+    public void Injure(InjuryKind kind = InjuryKind.Knock)
     {
         Injured = true;
+        InjuryKind = kind;
         OnPitch = false;
     }
 }

@@ -160,8 +160,8 @@ public class TeamFactoryTests
         var listedAhead = new Squad("Placeholder", "Nowhere", "None", null, 70, "4-4-2", []);
 
         Assert.False(SquadData.IsPlayable(listedAhead));
-        Assert.False(_factory.HasLeague("Belgium"));
-        Assert.Throws<ArgumentException>(() => _factory.CreateLeagueTeams(Guid.NewGuid(), "Belgium"));
+        Assert.False(_factory.HasLeague("Nowhere"));
+        Assert.Throws<ArgumentException>(() => _factory.CreateLeagueTeams(Guid.NewGuid(), "Nowhere"));
     }
 
     [Fact]

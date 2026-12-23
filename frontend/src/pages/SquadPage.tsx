@@ -38,7 +38,16 @@ import {
   shapeLabel,
   type Spot,
 } from '@/lib/pitch'
-import { Position, ROLE_LABELS, type Player, type PlayerRole } from '@/types'
+import { money } from '@/lib/money'
+import { formLabel, formTone, moraleLabel, moraleTone, TONE_TEXT } from '@/lib/spirit'
+import { InstructionLevel, Position, ROLE_LABELS, type Player, type PlayerRole, type TeamInstructions } from '@/types'
+import { InstructionsPanel } from '@/components/InstructionsPanel'
+import { TrainingPicker } from '@/components/TrainingPicker'
+import { SetPiecePicker, type SetPieceTakers } from '@/components/SetPiecePicker'
+import { LendPlayer, LoansList } from '@/components/transfers/LoanPanel'
+import { PromisePanel } from '@/components/PromisePanel'
+import { injuryText } from '@/lib/injury'
+import { PlayerAvatar } from '@/components/ui/PlayerAvatar'
 
 const POSITION_ORDER: Position[] = [Position.GK, Position.DEF, Position.MID, Position.FWD]
 
@@ -196,6 +205,34 @@ export function SquadPage() {
     setSpots(presetSpots(shape, ordered))
   }, [squadTeam, spots])
 
+  const orders = useMutation({
+    mutationFn: (instructions: TeamInstructions) => seasonApi.setInstructions(seasonId, instructions),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['teams', seasonId] })
+    },
+  })
+
+  const training = useMutation({
+    mutationFn: (level: InstructionLevel) => seasonApi.setTraining(seasonId, level),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['teams', seasonId] })
+    },
+  })
+
+  const takers = useMutation({
+    mutationFn: (next: SetPieceTakers) => seasonApi.setSetPieceTakers(seasonId, next),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['teams', seasonId] })
+    },
+  })
+
+  const captaincy = useMutation({
+    mutationFn: (playerId: string) => seasonApi.setCaptain(seasonId, playerId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['teams', seasonId] })
+    },
+  })
+
   const save = useMutation({
     mutationFn: () => {
       const placed = spots ?? {}
@@ -230,7 +267,7 @@ export function SquadPage() {
   if (!squad) {
     return (
       <Shell wide>
-        <h2 className="mb-5 text-xl font-bold tracking-tight">Heyət</h2>
+        <h2 className="page-title mb-6">Heyət</h2>
         <EmptyNote>
           Bu mövsümdə komandanız yoxdur. Bütün komandalara{' '}
           <Link to={`/seasons/${seasonId}/teams`} className="text-accent hover:underline">
@@ -453,7 +490,7 @@ export function SquadPage() {
         <div className="flex items-center gap-3">
           <TeamCrest name={squad.name} logoUrl={squad.logoUrl} size="lg" />
           <div>
-            <h2 className="text-xl font-bold tracking-tight">{squad.name}</h2>
+            <h2 className="page-title">{squad.name}</h2>
             <p className="mt-0.5 text-sm text-muted">
               İlk 11: {starters.length} · Ehtiyat: {bench.length}
             </p>
@@ -513,9 +550,9 @@ export function SquadPage() {
         onDragEnd={endDrag}
         onDragCancel={cancelDrag}
       >
-        <div className="grid gap-5 lg:justify-center lg:grid-cols-[16rem_minmax(0,42rem)_18rem]">
+        <div className="grid grid-cols-1 gap-5 lg:justify-center lg:grid-cols-[16rem_minmax(0,42rem)_18rem]">
           <section className="order-2 lg:order-none">
-            <h3 className="mb-1 text-sm font-semibold">Ehtiyat ({bench.length})</h3>
+            <h3 className="mb-1 card-title">Ehtiyat ({bench.length})</h3>
             <p className="mb-2.5 text-[0.7rem] text-muted">
               {swapOut
                 ? `${swapOut.name} əvəzinə girəcək oyunçunu seçin.`
@@ -581,8 +618,56 @@ export function SquadPage() {
             </div>
           </section>
 
-          <aside className="order-3 lg:order-none">
+          <aside className="order-3 space-y-5 lg:order-none">
             {shown && <PlayerDetail player={shown} playedRole={roleOf(shown.id)} />}
+            {shown && (
+              <CaptainPanel
+                player={shown}
+                captain={squad.players.find((p) => p.id === squad.captainId) ?? null}
+                pending={captaincy.isPending}
+                error={captaincy.error}
+                onName={() => captaincy.mutate(shown.id)}
+              />
+            )}
+            {shown && <PromisePanel seasonId={seasonId} player={shown} />}
+            {shown && <LendPlayer seasonId={seasonId} player={shown} />}
+            <LoansList seasonId={seasonId} />
+
+            {squad.instructions && (
+              <section className="rounded-lg border border-line bg-panel p-4">
+                <h3 className="mb-1 card-title">Komanda tapşırıqları</h3>
+                <p className="mb-3 text-[0.7rem] text-muted">
+                  Klubun bütün matçlarında işləyir. Canlı matçda dəyişmək də olar.
+                </p>
+                <InstructionsPanel value={squad.instructions} onChange={(next) => orders.mutate(next)} disabled={orders.isPending} />
+                {orders.isError && <p className="mt-2 text-xs text-loss">Tapşırıqlar saxlanmadı.</p>}
+              </section>
+            )}
+
+            <section className="rounded-lg border border-line bg-panel p-4">
+              <h3 className="mb-1 card-title">Məşq</h3>
+              <TrainingPicker
+                value={squad.training ?? InstructionLevel.Normal}
+                onChange={(level) => training.mutate(level)}
+                disabled={training.isPending}
+              />
+              {training.isError && <p className="mt-2 text-xs text-loss">Məşq saxlanmadı.</p>}
+            </section>
+
+            <section className="rounded-lg border border-line bg-panel p-4">
+              <h3 className="mb-2 card-title">Standart vəziyyətlər</h3>
+              <SetPiecePicker
+                players={squad.players}
+                value={{
+                  cornerTakerId: squad.cornerTakerId ?? null,
+                  freeKickTakerId: squad.freeKickTakerId ?? null,
+                  penaltyTakerId: squad.penaltyTakerId ?? null,
+                }}
+                onChange={(next) => takers.mutate(next)}
+                disabled={takers.isPending}
+              />
+              {takers.isError && <p className="mt-2 text-xs text-loss">Seçim saxlanmadı.</p>}
+            </section>
           </aside>
         </div>
 
@@ -660,6 +745,11 @@ function BenchRow({
       }`}
     >
       <span className="min-w-0 flex-1 truncate text-right font-pitch text-[1.15rem] leading-tight font-bold tracking-wide text-white uppercase">
+        {player.transferRequested && (
+          <span aria-label="Klubdan getmək istəyir" className="mr-1 text-loss">
+            ↗
+          </span>
+        )}
         {player.name}
       </span>
       <span className="flex w-12 shrink-0 flex-col items-start">
@@ -667,6 +757,58 @@ function BenchRow({
         <RoleChip role={player.role} />
       </span>
     </button>
+  )
+}
+
+/**
+ * The armband. The captain on the pitch halves the harm of a half-time talk
+ * that misjudges the mood, and a defeat stings less for those who played
+ * beside him. Taking it from a man upsets him.
+ */
+function CaptainPanel({
+  player,
+  captain,
+  pending,
+  error,
+  onName,
+}: {
+  player: Player
+  captain: Player | null
+  pending: boolean
+  error: Error | null
+  onName: () => void
+}) {
+  const isCaptain = captain?.id === player.id
+  return (
+    <section className="rounded-lg border border-line bg-panel p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="card-title">Kapitan</h3>
+        {isCaptain ? (
+          <span className="rounded-md bg-violet px-2 py-0.5 text-xs font-semibold text-white">Kapitan</span>
+        ) : (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onName}
+            className="rounded-md bg-white/5 px-2.5 py-1 text-xs font-semibold text-ink transition hover:bg-white/10 disabled:opacity-50"
+          >
+            Kapitan təyin et
+          </button>
+        )}
+      </div>
+      <p className="mt-1.5 text-[0.7rem] text-muted">
+        {isCaptain
+          ? 'Meydanda olanda fasilədə səhv seçilmiş söhbətin zərərini yarıya endirir, məğlubiyyətdən sonra onunla oynayanların əhvalı az düşür.'
+          : captain
+            ? `İndiki kapitan: ${captain.name}. Kapitanlığı itirsə, əhvalı düşəcək.`
+            : 'Kapitan təyin olunmayıb.'}
+      </p>
+      {error && (
+        <div className="mt-2">
+          <ErrorNote error={error} />
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -710,7 +852,8 @@ function PlayerDetail({ player, playedRole }: { player: Player; playedRole: Play
   return (
     <section className="glass-card">
       <div className="mb-3 flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <PlayerAvatar name={player.name} position={player.position} size="md" />
+        <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{player.name}</p>
           <div className="mt-1 flex items-center gap-2">
             <PositionBadge position={player.position} />
@@ -721,7 +864,18 @@ function PlayerDetail({ player, playedRole }: { player: Player; playedRole: Play
               #{player.shirtNumber} · {player.age} yaş
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-muted">{player.nationality}</p>
+          <p className="mt-0.5 text-xs text-muted">
+            {player.nationality} · bu mövsüm {player.seasonAppearances ?? 0} matç
+          </p>
+          {player.loanedFromTeamId && <p className="mt-0.5 text-xs font-medium text-accent">İcarə ilə oynayır</p>}
+          {player.playingTimePromised && (
+            <p className="mt-0.5 text-xs font-medium text-draw">Növbəti matçda oynayacağına söz verilib</p>
+          )}
+          {player.transferRequested && (
+            <p className="mt-0.5 text-xs font-medium text-loss">
+              Klubdan getmək istəyir: oynasa və əhvalı qalxsa, fikrini dəyişər
+            </p>
+          )}
         </div>
 
         <div className="shrink-0 text-right">
@@ -731,6 +885,17 @@ function PlayerDetail({ player, playedRole }: { player: Player; playedRole: Play
           <div className="text-[0.6rem] tracking-wide text-muted uppercase">
             {away === null ? 'OVR' : `${ROLE_LABELS[away]} kimi · əsl ${player.overall}`}
           </div>
+          {player.ratingChange != null && (
+            <div
+              className={`mt-1 text-[0.65rem] font-semibold tabular-nums ${
+                player.ratingChange > 0 ? 'text-win' : player.ratingChange < 0 ? 'text-loss' : 'text-muted'
+              }`}
+              title="Keçən mövsümün sonundan bəri reytinq dəyişikliyi"
+            >
+              {player.ratingChange > 0 ? `▲ +${player.ratingChange}` : player.ratingChange < 0 ? `▼ −${-player.ratingChange}` : '= 0'}{' '}
+              yayda
+            </div>
+          )}
         </div>
       </div>
 
@@ -756,6 +921,8 @@ function PlayerDetail({ player, playedRole }: { player: Player; playedRole: Play
 
       <div className="mt-3 border-t border-line/60 pt-3">
         <ConditionRow value={player.condition} />
+        <SpiritRows form={player.form} morale={player.morale} />
+        <ContractRow wage={player.wage} years={player.contractYears} />
         <StatusRow player={player} />
       </div>
     </section>
@@ -777,10 +944,48 @@ function ConditionRow({ value }: { value: number }) {
   )
 }
 
+/**
+ * Form and morale move every attribute a little either way in a match, so
+ * they sit beside condition rather than hidden behind a click.
+ */
+function SpiritRows({ form, morale }: { form: number; morale: number }) {
+  return (
+    <div className="mt-1.5 space-y-1 text-xs">
+      <div className="flex items-center gap-2">
+        <span className="w-16 shrink-0 text-[0.65rem] text-muted">Form</span>
+        <span className={`flex-1 font-medium ${TONE_TEXT[formTone(form)]}`}>{formLabel(form)}</span>
+        <span className={`shrink-0 font-semibold ${TONE_TEXT[formTone(form)]}`}>{form.toFixed(1)}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="w-16 shrink-0 text-[0.65rem] text-muted">Əhval</span>
+        <span className={`flex-1 font-medium ${TONE_TEXT[moraleTone(morale)]}`}>
+          {moraleLabel(morale)}
+        </span>
+        <span className={`shrink-0 font-semibold ${TONE_TEXT[moraleTone(morale)]}`}>{morale}</span>
+      </div>
+    </div>
+  )
+}
+
+/** What he costs each week and how long he is signed for; his last year shows in red. */
+function ContractRow({ wage, years }: { wage: number; years: number }) {
+  const last = years <= 1
+
+  return (
+    <div className="mt-1 flex items-center gap-2 text-xs">
+      <span className="w-16 shrink-0 text-[0.65rem] text-muted">Müqavilə</span>
+      <span className={`flex-1 font-medium ${last ? 'text-loss' : ''}`}>
+        {last ? 'Son ili' : `${years} il`}
+      </span>
+      <span className="shrink-0 font-semibold">{money(wage)}/həftə</span>
+    </div>
+  )
+}
+
 function StatusRow({ player }: { player: Player }) {
   if (player.matchesInjured > 0) {
     return (
-      <p className="mt-2 text-xs font-medium text-loss">Zədəli · {player.matchesInjured} matç</p>
+      <p className="mt-2 text-xs font-medium text-loss">{injuryText(player)}</p>
     )
   }
 

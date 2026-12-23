@@ -13,7 +13,19 @@ public record PlayerStatRow(
     int Assists,
     int YellowCards,
     int RedCards,
-    int MatchesPlayed);
+    int MatchesPlayed,
+    /// <summary>Average match rating, on the rating chart only.</summary>
+    double? AverageRating = null);
+
+/// <summary>A club's expected goals for and against beside its real ones.</summary>
+public record TeamXgRow(
+    Guid TeamId,
+    string TeamName,
+    int Matches,
+    double Xg,
+    double XgAgainst,
+    int Goals,
+    int GoalsAgainst);
 
 public record TeamFormRow(
     Guid TeamId,
@@ -53,4 +65,6 @@ public record LeagueStatisticsDto(
     int TotalGoals,
     double GoalsPerMatch,
     int CleanSheets,
-    string? BiggestWin);
+    string? BiggestWin,
+    IReadOnlyList<PlayerStatRow> TopRated,
+    IReadOnlyList<TeamXgRow> TeamXg);

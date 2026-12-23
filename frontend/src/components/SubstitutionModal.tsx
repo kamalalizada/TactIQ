@@ -4,6 +4,7 @@ import { ErrorNote } from '@/components/States'
 import { PositionBadge } from '@/components/ui/Badge'
 import { Modal } from '@/components/ui/Modal'
 import { fitOf } from '@/lib/formations'
+import { formLabel, formTone, TONE_TEXT } from '@/lib/spirit'
 import { Position, ROLE_LABELS, type LivePlayer } from '@/types'
 
 const POSITION_ORDER: Position[] = [Position.GK, Position.DEF, Position.MID, Position.FWD]
@@ -46,7 +47,7 @@ export function SubstitutionModal({
 
   const onPitch = squad.filter((player) => player.onPitch).sort(byPosition)
   const onBench = squad
-    .filter((player) => !player.onPitch && !player.sentOff && !player.injured)
+    .filter((player) => !player.onPitch && !player.sentOff && !player.injured && !player.subbedOff)
     .sort(byPosition)
 
   const ready = Boolean(outId && inId) && remaining > 0
@@ -83,7 +84,7 @@ export function SubstitutionModal({
             Bu dəyişiklik yalnız bu matça aiddir; əsas heyətiniz olduğu kimi qalır.
           </p>
 
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Column
               title="Meydanda"
               hint="Çıxacaq oyunçunu seçin"
@@ -159,6 +160,12 @@ function Column({
 
                   {/* Stamina is what decides a substitution, so it leads the numbers. */}
                   <StaminaPip value={player.stamina} />
+                  <span
+                    className={`w-7 shrink-0 text-right text-[0.7rem] font-semibold ${TONE_TEXT[formTone(player.form)]}`}
+                    title={`Form ${player.form.toFixed(1)} · ${formLabel(player.form)}`}
+                  >
+                    {player.form.toFixed(1)}
+                  </span>
                   <span className="w-6 shrink-0 text-right font-bold">{player.overall}</span>
                 </button>
               </li>

@@ -17,5 +17,13 @@ public enum CupRound
     LeaguePhase = 5,
 
     /// <summary>Two legs between the clubs placed just outside the automatic places.</summary>
-    KnockoutPlayoff = 6
+    KnockoutPlayoff = 6,
+    /// <summary>
+    /// A domestic cup's opening round, played by the weakest clubs to bring the
+    /// field down to a power of two while the strongest wait with a bye.
+    /// </summary>
+    FirstRound = 7,
+
+    /// <summary>A domestic cup's main draw when thirty-two clubs are left in it.</summary>
+    RoundOf32 = 8
 }

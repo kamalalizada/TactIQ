@@ -28,10 +28,10 @@ public static class LeaguePhaseDraw
         Random random)
     {
         if (entrants.Count % PotCount != 0 || entrants.Count < PotCount * 3)
-            throw new ArgumentException("The league phase needs a multiple of four clubs, at least twelve.", nameof(entrants));
+            throw new ArgumentException("Liqa mərhələsinə ən azı 12 klub lazımdır və sayı 4-ə bölünməlidir.", nameof(entrants));
 
         if (entrants.Select(e => e.TeamId).Distinct().Count() != entrants.Count)
-            throw new ArgumentException("A club cannot be drawn twice.", nameof(entrants));
+            throw new ArgumentException("Bir klub püşkə iki dəfə düşə bilməz.", nameof(entrants));
 
         var pots = Pots(entrants);
 
@@ -47,7 +47,7 @@ public static class LeaguePhaseDraw
                 return rounds;
         }
 
-        throw new InvalidOperationException("The league phase could not be drawn.");
+        throw new InvalidOperationException("Liqa mərhələsinin püşkünü atmaq alınmadı.");
     }
 
     /// <summary>

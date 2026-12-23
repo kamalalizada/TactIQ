@@ -1,3 +1,5 @@
+import { Link, useParams } from 'react-router-dom'
+
 import { EventFeed } from '@/components/EventFeed'
 import { Modal } from '@/components/ui/Modal'
 import type { Match } from '@/types'
@@ -10,6 +12,8 @@ export function MatchInspectModal({
   match: Match | null
   onClose: () => void
 }) {
+  const { seasonId } = useParams()
+
   return (
     <Modal
       open={Boolean(match)}
@@ -21,11 +25,21 @@ export function MatchInspectModal({
       onClose={onClose}
     >
       {match && (
-        <EventFeed
-          events={match.events}
-          homeTeamId={match.homeTeamId}
-          emptyLabel="Bu matçda qol olmadı."
-        />
+        <>
+          <EventFeed
+            events={match.events}
+            homeTeamId={match.homeTeamId}
+            emptyLabel="Bu matçda qol olmadı."
+          />
+          {seasonId && (
+            <Link
+              to={`/seasons/${seasonId}/matches/${match.id}`}
+              className="mt-4 block rounded-md bg-accent/15 px-3 py-2 text-center text-sm font-semibold text-accent hover:bg-accent/25"
+            >
+              Statistika və oyunçu reytinqləri →
+            </Link>
+          )}
+        </>
       )}
     </Modal>
   )

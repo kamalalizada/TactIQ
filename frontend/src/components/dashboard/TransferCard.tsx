@@ -34,7 +34,7 @@ export function TransferCard({
   return (
     <section className="glass-card">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">Transfer</h3>
+        <h3 className="card-title">Transfer</h3>
         <span
           className={`rounded border px-2 py-0.5 text-[0.65rem] font-semibold ${
             state.isOpen

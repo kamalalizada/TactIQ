@@ -70,6 +70,41 @@ public class RoundRobinScheduleGeneratorTests
         Assert.Equal(firstHalf.OrderBy(x => x).ToList(), secondHalfMirrored.OrderBy(x => x).ToList());
     }
 
+    /// <summary>
+    /// Home and away come in turn, with the odd break: no club plays more
+    /// than three in a row at home or away. The old rule left every club at
+    /// home, or away, for half the season.
+    /// </summary>
+    [Theory]
+    [InlineData(12)]
+    [InlineData(18)]
+    [InlineData(20)]
+    [InlineData(24)]
+    public void NoClubPlaysMoreThanThreeInARowAtHomeOrAway(int teamCount)
+    {
+        var teams = Teams(teamCount);
+        var fixtures = _generator.Generate(teams);
+
+        foreach (var team in teams)
+        {
+            var venues = fixtures
+                .Where(f => f.HomeTeamId == team || f.AwayTeamId == team)
+                .OrderBy(f => f.WeekNumber)
+                .Select(f => f.HomeTeamId == team)
+                .ToList();
+
+            var longest = 1;
+            var run = 1;
+            for (var i = 1; i < venues.Count; i++)
+            {
+                run = venues[i] == venues[i - 1] ? run + 1 : 1;
+                longest = Math.Max(longest, run);
+            }
+
+            Assert.True(longest <= 3, $"a run of {longest} at one venue");
+        }
+    }
+
     [Fact]
     public void EachTeamHasBalancedHomeAndAwayGames()
     {

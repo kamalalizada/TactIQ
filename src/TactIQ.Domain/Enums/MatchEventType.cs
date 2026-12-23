@@ -11,5 +11,7 @@ public enum MatchEventType
     Save = 6,
     ShotOffTarget = 7,
     Penalty = 8,
-    OwnGoal = 9
+    OwnGoal = 9,
+    /// <summary>A computer manager changed his side's approach; no player.</summary>
+    TacticChange = 10
 }

@@ -4,6 +4,9 @@
  * "€27,700,000", which nobody reads and nobody says out loud.
  */
 export function money(amount: number): string {
+  // A club in the red: the minus sign, then the figure as usual.
+  if (amount < 0) return `−${money(-amount)}`
+
   if (amount >= 1_000_000) {
     const millions = amount / 1_000_000
     // Round numbers lose the decimal: €50M, not €50.0M.
@@ -32,4 +35,9 @@ export function parseMoney(input: string): number | null {
   const scale = match[2] === 'M' ? 1_000_000 : match[2] === 'K' ? 1_000 : 1
 
   return Math.round(value * scale)
+}
+
+/** A change in money, always signed: "+€470K" a week in profit, "−€1.2M" in loss. */
+export function signedMoney(amount: number): string {
+  return amount < 0 ? money(amount) : `+${money(amount)}`
 }

@@ -1,5 +1,7 @@
+using TactIQ.Application.Finances;
 using TactIQ.Application.Transfers;
 using TactIQ.Domain.Entities;
+using TactIQ.Domain.Enums;
 
 namespace TactIQ.Application.Careers;
 
@@ -23,6 +25,18 @@ public static class PlayerDevelopment
     /// <summary>Nobody grows beyond this in a career.</summary>
     private const int Ceiling = 94;
 
+    /// <summary>Up to this age, playing time decides part of how a player grows.</summary>
+    public const int PlayingTimeAge = 23;
+
+    /// <summary>Matches in a season that count as a young player playing regularly.</summary>
+    public const int RegularAppearances = 20;
+
+    /// <summary>Fewer matches than this and a young player has stood still.</summary>
+    public const int BenchAppearances = 5;
+
+    /// <summary>Above this a young player's growth no longer gains from minutes.</summary>
+    private const int PlayingTimeCap = 84;
+
     /// <summary>What happened to one player over the summer.</summary>
     public readonly record struct Change(int Before, int After, bool Retired)
     {
@@ -38,7 +52,8 @@ public static class PlayerDevelopment
     /// can change what a player is, and narrowest through the middle years
     /// where he is simply himself.
     /// </summary>
-    public static Change Advance(Player player, Random random)
+    public static Change Advance(
+        Player player, Random random, InstructionLevel training = InstructionLevel.Normal, int youthStaff = ClubStaff.Ordinary)
     {
         var before = player.Overall;
 
@@ -50,7 +65,22 @@ public static class PlayerDevelopment
 
         player.Age++;
 
-        var delta = DeltaFor(player.Age, before, random);
+        var delta = DeltaFor(player.Age, before, random)
+                    + PlayingTime(player.Age, before, player.SeasonAppearances);
+
+        // How hard the club trained all year moves the change a point.
+        delta = Training.Adjust(training, player.Age, before, delta);
+
+        // A good youth coach brings a point more out of some of the young.
+        // Drawn only when there is one, so an ordinary backroom leaves the
+        // year's numbers as they were.
+        if (player.Age <= ClubStaff.YouthAge && youthStaff > ClubStaff.Ordinary
+            && random.NextDouble() < ClubStaff.YouthBoostChance(youthStaff))
+            delta++;
+
+        // A youngster left out does not get worse for it, he only stops growing.
+        if (player.Age <= PlayingTimeAge)
+            delta = Math.Max(0, delta);
         var after = Math.Clamp(before + delta, FloorRating - 6, Ceiling);
 
         // A player who has fallen below what the game is played at retires
@@ -68,6 +98,22 @@ public static class PlayerDevelopment
             player.MarketValue, before, player.Age - 1, after, player.Age, player.Position);
 
         return new Change(before, after, Retired: false);
+    }
+
+    /// <summary>
+    /// What a young player's season of football adds to the year: a regular
+    /// gains a point, one who barely played loses one. This is what a loan is
+    /// for.
+    /// </summary>
+    public static int PlayingTime(int age, int overall, int appearances)
+    {
+        if (age > PlayingTimeAge)
+            return 0;
+
+        if (appearances < BenchAppearances)
+            return -1;
+
+        return appearances >= RegularAppearances && overall < PlayingTimeCap ? 1 : 0;
     }
 
     /// <summary>

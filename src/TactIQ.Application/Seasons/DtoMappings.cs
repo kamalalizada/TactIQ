@@ -1,3 +1,4 @@
+using TactIQ.Application.Simulation;
 using TactIQ.Application.Standings;
 using TactIQ.Domain.Entities;
 
@@ -5,7 +6,8 @@ namespace TactIQ.Application.Seasons;
 
 public static class DtoMappings
 {
-    public static CompetitionSummaryDto ToSummary(this Competition competition, string? winnerName = null) => new(
+    public static CompetitionSummaryDto ToSummary(
+        this Competition competition, string? winnerName = null, LeagueZonesDto? zones = null) => new(
         competition.Id,
         competition.Name,
         competition.Country,
@@ -16,7 +18,9 @@ public static class DtoMappings
         competition.CurrentRound,
         competition.WinnerTeamId,
         winnerName,
-        competition.IsFinished);
+        competition.IsFinished,
+        competition.Division,
+        zones);
 
     public static SeasonSummaryDto ToSummary(
         this Season season,
@@ -29,7 +33,8 @@ public static class DtoMappings
         userTeamName,
         competitions.Count > 0 && competitions.All(c => c.IsFinished),
         season.CreatedAt,
-        competitions);
+        competitions,
+        season.SackedBy);
 
     public static PlayerDto ToDto(this Player player) => new(
         player.Id,
@@ -61,7 +66,18 @@ public static class DtoMappings
         player.MatchesInjured,
         player.MatchesSuspended,
         player.YellowCards,
-        player.IsAvailable);
+        player.IsAvailable,
+        player.Form,
+        player.Morale,
+        player.Wage,
+        player.ContractYears,
+        player.Injury,
+        player.LoanedFromTeamId,
+        player.SeasonAppearances,
+        TransferRequested: player.HasRequestedTransfer,
+        PlayingTimePromised: player.PlayingTimePromised,
+        PromiseBroken: player.PromiseBrokenWeek > 0,
+        RatingChange: player.LastSeasonOverall > 0 ? player.Overall - player.LastSeasonOverall : null);
 
     public static TeamDto ToDto(this Team team) => new(
         team.Id,
@@ -72,7 +88,18 @@ public static class DtoMappings
         Math.Round(team.AttackRating, 1),
         Math.Round(team.DefenseRating, 1),
         Math.Round(team.TeamOverall, 1),
-        team.Players.OrderBy(p => p.Position).ThenBy(p => p.ShirtNumber).Select(ToDto).ToList());
+        team.Players.OrderBy(p => p.Position).ThenBy(p => p.ShirtNumber).Select(ToDto).ToList(),
+        TeamInstructionsDto.From(team.Instructions),
+        team.Division,
+        team.Training,
+        InSquad(team, team.CornerTakerId),
+        InSquad(team, team.FreeKickTakerId),
+        InSquad(team, team.PenaltyTakerId),
+        Captaincy.Of(team.Players, team.CaptainId)?.Id);
+
+    /// <summary>A named taker who has since left the club reads as no choice.</summary>
+    private static Guid? InSquad(Team team, Guid? playerId) =>
+        playerId is { } id && team.Players.Any(p => p.Id == id) ? id : null;
 
     public static MatchEventDto ToDto(this MatchEvent e) =>
         new(e.Minute, e.EventType, e.TeamId, e.Description, e.PlayerId, e.AssistPlayerId);
@@ -102,7 +129,7 @@ public static class DtoMappings
         match.Events.OrderBy(e => e.Minute).Select(ToDto).ToList(),
         match.Day);
 
-    public static StandingsRowDto ToDto(this StandingsRow row, string? logoUrl) => new(
+    public static StandingsRowDto ToDto(this StandingsRow row, string? logoUrl, string form = "") => new(
         row.Rank,
         row.TeamId,
         row.TeamName,
@@ -114,5 +141,6 @@ public static class DtoMappings
         row.GoalsFor,
         row.GoalsAgainst,
         row.GoalDifference,
-        row.Points);
+        row.Points,
+        form);
 }

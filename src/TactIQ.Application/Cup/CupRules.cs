@@ -40,7 +40,7 @@ public static class CupRules
         Random random)
     {
         if (teams.Count != EntrantCount)
-            throw new ArgumentException($"The group stage needs exactly {EntrantCount} teams.", nameof(teams));
+            throw new ArgumentException($"Qrup mərhələsinə düz {EntrantCount} klub lazımdır.", nameof(teams));
 
         // Deal round-robin from each country in turn, so a country's clubs land
         // in different groups before any group takes a second one.
@@ -84,7 +84,7 @@ public static class CupRules
     public static IReadOnlyList<CupTie> Draw(IReadOnlyList<Guid> teamIds, CupRound round, Random random)
     {
         if (teamIds.Count < 2 || teamIds.Count % 2 != 0)
-            throw new ArgumentException("A cup round needs an even number of teams.", nameof(teamIds));
+            throw new ArgumentException("Kubok turunda klubların sayı cüt olmalıdır.", nameof(teamIds));
 
         var shuffled = teamIds.OrderBy(_ => random.Next()).ToList();
         var ties = new List<CupTie>(shuffled.Count / 2);
@@ -102,7 +102,7 @@ public static class CupRules
     public static TieOutcome Resolve(IReadOnlyList<Match> legs)
     {
         if (legs.Count == 0)
-            throw new ArgumentException("A tie needs at least one leg.", nameof(legs));
+            throw new ArgumentException("Qarşılaşmanın ən azı bir oyunu olmalıdır.", nameof(legs));
 
         var firstLeg = legs.OrderBy(m => m.Leg ?? 1).First();
         var homeTeamId = firstLeg.HomeTeamId;
@@ -143,7 +143,7 @@ public static class CupRules
             return new TieOutcome(shootoutWinner, DecidedOnPenalties: true, homeAggregate, awayAggregate);
         }
 
-        throw new InvalidOperationException("The tie is level and no shoot-out was recorded.");
+        throw new InvalidOperationException("Qarşılaşma bərabərdir, penalti seriyası yazılmayıb.");
     }
 
     /// <summary>

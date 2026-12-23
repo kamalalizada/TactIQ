@@ -1,3 +1,5 @@
+using TactIQ.Domain.Enums;
+
 namespace TactIQ.Domain.Entities;
 
 /// <summary>
@@ -35,4 +37,28 @@ public class SeasonRecord
     public decimal? UserBudget { get; set; }
 
     public DateTime RecordedAt { get; set; }
+
+    /// <summary>A league's table or a cup's final; old saves wrote only leagues.</summary>
+    public CompetitionKind Kind { get; set; } = CompetitionKind.League;
+
+    /// <summary>Who scored most in it that year, own goals aside; null if nobody scored.</summary>
+    public string? TopScorerName { get; set; }
+    public string? TopScorerTeamName { get; set; }
+    public int? TopScorerGoals { get; set; }
+
+    /// <summary>The league's best average match rating over at least half its rounds.</summary>
+    public string? PlayerOfSeasonName { get; set; }
+    public string? PlayerOfSeasonTeamName { get; set; }
+    public double? PlayerOfSeasonRating { get; set; }
+
+    /// <summary>The same award among those 21 or younger at the season's end.</summary>
+    public string? YoungPlayerName { get; set; }
+    public string? YoungPlayerTeamName { get; set; }
+    public double? YoungPlayerRating { get; set; }
+
+    /// <summary>
+    /// The league's team of the season as JSON, read and written by
+    /// <c>TeamOfSeason</c>; null for cups and for years before it was kept.
+    /// </summary>
+    public string? TeamOfSeasonJson { get; set; }
 }

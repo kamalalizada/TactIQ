@@ -67,8 +67,8 @@ public class LiveMatchSessionTests
     {
         var session = CreateSession(out _, out _);
 
-        session.Tick();
-        session.Tick();
+        session.TickOn();
+        session.TickOn();
 
         Assert.Equal(2, session.Minute);
     }
@@ -80,7 +80,7 @@ public class LiveMatchSessionTests
         var random = new Random(42);
 
         for (var i = 0; i < EngineConstants.RegularTimeMinutes; i++)
-            session.Tick();
+            session.TickOn();
 
         Assert.Equal(EngineConstants.RegularTimeMinutes, session.Minute);
         Assert.Equal(LiveMatchStatus.Finished, session.Status);
@@ -93,7 +93,7 @@ public class LiveMatchSessionTests
         var random = new Random(42);
 
         for (var i = 0; i < EngineConstants.RegularTimeMinutes + 10; i++)
-            session.Tick();
+            session.TickOn();
 
         Assert.Equal(EngineConstants.RegularTimeMinutes, session.Minute);
     }
@@ -104,13 +104,13 @@ public class LiveMatchSessionTests
         var session = CreateSession(out _, out _);
 
         session.Pause();
-        session.Tick();
+        session.TickOn();
 
         Assert.Equal(0, session.Minute);
         Assert.Equal(LiveMatchStatus.Paused, session.Status);
 
         session.Resume();
-        session.Tick();
+        session.TickOn();
 
         Assert.Equal(1, session.Minute);
     }
@@ -122,10 +122,13 @@ public class LiveMatchSessionTests
         var random = new Random(2024);
 
         while (session.Status != LiveMatchStatus.Finished)
-            session.Tick();
+            session.TickOn();
 
         var state = session.Snapshot();
-        var goals = state.Events.Where(e => e.EventType == MatchEventType.Goal).ToList();
+        // An own goal is credited to the side it went in for, like any other.
+        var goals = state.Events
+            .Where(e => e.EventType is MatchEventType.Goal or MatchEventType.OwnGoal)
+            .ToList();
 
         Assert.Equal(state.HomeGoals, goals.Count(e => e.TeamId == home.Id));
         Assert.Equal(state.AwayGoals, goals.Count(e => e.TeamId == away.Id));
@@ -175,7 +178,7 @@ public class LiveMatchSessionTests
                 match, home.Id, style, "4-4-2", 1, new MatchEngine(new Random(seed)));
 
             while (session.Status != LiveMatchStatus.Finished)
-                session.Tick();
+                session.TickOn();
 
             return session.HomeGoals;
         }
@@ -219,7 +222,7 @@ public class LiveMatchSessionTests
 
         var lastIndex = SquadRules.MaxSubstitutions;
         Assert.False(session.TrySubstitute(starters[lastIndex].Id, bench[lastIndex].Id, out var error));
-        Assert.Contains("substitutions", error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("əvəzetmənin hamısı", error, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -231,7 +234,7 @@ public class LiveMatchSessionTests
         var second = home.Players.Last(p => p.IsStarter);
 
         Assert.False(session.TrySubstitute(first.Id, second.Id, out var error));
-        Assert.Contains("already on the pitch", error);
+        Assert.Contains("artıq meydandadır", error);
     }
 
     [Fact]
@@ -243,7 +246,7 @@ public class LiveMatchSessionTests
         var opponent = away.Players.First(p => !p.IsStarter);
 
         Assert.False(session.TrySubstitute(outgoing.Id, opponent.Id, out var error));
-        Assert.Contains("your team", error);
+        Assert.Contains("komandanızdan", error);
     }
 
     [Fact]
@@ -282,7 +285,7 @@ public class LiveMatchSessionTests
     {
         var session = CreateSession(out _, out _);
 
-        session.Tick();
+        session.TickOn();
         session.FastForward();
 
         Assert.Equal(LiveMatchStatus.Finished, session.Status);

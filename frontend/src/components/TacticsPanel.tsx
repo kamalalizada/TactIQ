@@ -1,9 +1,10 @@
-import { TacticalStyle, type LiveState } from '@/types'
+import { InstructionsPanel } from '@/components/InstructionsPanel'
+import { TacticalStyle, type LiveState, type TeamInstructions } from '@/types'
 
 const STYLES = [
-  { value: TacticalStyle.Defensive, label: 'Defensive' },
-  { value: TacticalStyle.Balanced, label: 'Balanced' },
-  { value: TacticalStyle.Attacking, label: 'Attacking' },
+  { value: TacticalStyle.Defensive, label: 'Müdafiə' },
+  { value: TacticalStyle.Balanced, label: 'Balanslı' },
+  { value: TacticalStyle.Attacking, label: 'Hücum' },
 ] as const
 
 const SPEEDS = [1, 2, 4] as const
@@ -12,6 +13,7 @@ export function TacticsPanel({
   state,
   disabled,
   onStyle,
+  onInstructions,
   onSpeed,
   onOpenSubstitution,
   onPause,
@@ -22,6 +24,7 @@ export function TacticsPanel({
   state: LiveState
   disabled: boolean
   onStyle: (style: TacticalStyle) => void
+  onInstructions: (instructions: TeamInstructions) => void
   onSpeed: (multiplier: number) => void
   onOpenSubstitution: () => void
   onPause: () => void
@@ -32,7 +35,7 @@ export function TacticsPanel({
   return (
     <div className="space-y-4">
       <div>
-        <span className="mb-1.5 block text-xs text-muted">Playing Style</span>
+        <span className="mb-1.5 block text-xs text-muted">Oyun tərzi</span>
         <div className="grid grid-cols-3 gap-1.5">
           {STYLES.map((style) => (
             <button
@@ -53,11 +56,19 @@ export function TacticsPanel({
         </div>
       </div>
 
+      {state.userInstructions && (
+        <details className="rounded border border-line bg-bg/40 px-2.5 py-2">
+          <summary className="cursor-pointer text-xs text-muted">Komanda tapşırıqları</summary>
+          <div className="mt-2.5">
+            <InstructionsPanel value={state.userInstructions} onChange={onInstructions} disabled={disabled} compact />
+          </div>
+        </details>
+      )}
 
       <div>
         <div className="mb-1.5 flex items-baseline justify-between">
-          <span className="text-xs text-muted">Substitutions</span>
-          <span className="text-xs text-win">{state.substitutionsRemaining} remaining</span>
+          <span className="text-xs text-muted">Əvəzetmələr</span>
+          <span className="text-xs text-win">{state.substitutionsRemaining} qalıb</span>
         </div>
         <button
           type="button"
@@ -65,12 +76,12 @@ export function TacticsPanel({
           disabled={disabled || state.substitutionsRemaining <= 0}
           onClick={onOpenSubstitution}
         >
-          Make Substitution
+          Oyunçu əvəz et
         </button>
       </div>
 
       <div>
-        <span className="mb-1.5 block text-xs text-muted">Speed</span>
+        <span className="mb-1.5 block text-xs text-muted">Sürət</span>
         <div className="grid grid-cols-3 gap-1.5">
           {SPEEDS.map((multiplier) => (
             <button
@@ -98,7 +109,7 @@ export function TacticsPanel({
           onClick={onPause}
           className="rounded border border-line bg-bg px-2 py-2 text-xs font-semibold transition-colors hover:bg-white/5 disabled:opacity-40"
         >
-          {paused ? '▶ Resume' : '❙❙ Pause'}
+          {paused ? '▶ Davam et' : '❙❙ Fasilə'}
         </button>
         <button
           type="button"
@@ -106,7 +117,7 @@ export function TacticsPanel({
           onClick={onFinish}
           className="rounded bg-loss px-2 py-2 text-xs font-semibold text-white transition-colors hover:bg-loss/85 disabled:opacity-40"
         >
-          {finishing ? 'Ending…' : '⏭ End Match'}
+          {finishing ? 'Bitir…' : '⏭ Matçı bitir'}
         </button>
       </div>
     </div>

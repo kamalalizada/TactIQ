@@ -1,4 +1,5 @@
 using TactIQ.Application.Statistics;
+using TactIQ.Domain.Enums;
 
 namespace TactIQ.Application.Seasons;
 
@@ -31,6 +32,15 @@ public interface ISeasonService
     /// of at least three and one of each flank role; every player has to be
     /// fit to play.
     /// </summary>
+    /// <summary>Sets the managed club's standing instructions.</summary>
+    Task<TeamDto> SetInstructionsAsync(string userId, Guid seasonId, TeamInstructionsDto instructions, CancellationToken ct = default);
+    /// <summary>Sets how hard the managed club trains.</summary>
+    Task<TeamDto> SetTrainingAsync(string userId, Guid seasonId, InstructionLevel level, CancellationToken ct = default);
+    /// <summary>Hands the managed club's armband to one of its players.</summary>
+    Task<TeamDto> SetCaptainAsync(string userId, Guid seasonId, Guid playerId, CancellationToken ct = default);
+
+    Task<TeamDto> SetSetPieceTakersAsync(string userId, Guid seasonId, SetPieceTakersRequest request, CancellationToken ct = default);
+
     Task<TeamDto> SetLineupAsync(
         string userId,
         Guid seasonId,
@@ -41,6 +51,9 @@ public interface ISeasonService
     Task<IReadOnlyList<StandingsRowDto>> GetStandingsAsync(string userId, Guid competitionId, CancellationToken ct = default);
 
     Task<IReadOnlyList<MatchDto>> GetFixturesAsync(string userId, Guid competitionId, int? week, CancellationToken ct = default);
+
+    /// <summary>One club's matches this season in every competition, played and to come, in the order they fall.</summary>
+    Task<IReadOnlyList<MatchDto>> GetTeamMatchesAsync(string userId, Guid seasonId, Guid teamId, CancellationToken ct = default);
 
     /// <summary>
     /// Plays one week of a domestic league. The manager's own match is left

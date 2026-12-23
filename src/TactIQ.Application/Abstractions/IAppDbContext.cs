@@ -16,6 +16,9 @@ public interface IAppDbContext
     DbSet<TransferOffer> TransferOffers { get; }
     DbSet<Transfer> Transfers { get; }
     DbSet<SeasonRecord> SeasonRecords { get; }
+    DbSet<NewsItem> NewsItems { get; }
+    DbSet<ScoutReport> ScoutReports { get; }
+    DbSet<PlayerSeasonLine> PlayerSeasonLines { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

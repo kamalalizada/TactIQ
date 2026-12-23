@@ -20,6 +20,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<TransferOffer> TransferOffers => Set<TransferOffer>();
     public DbSet<Transfer> Transfers => Set<Transfer>();
     public DbSet<SeasonRecord> SeasonRecords => Set<SeasonRecord>();
+    public DbSet<NewsItem> NewsItems => Set<NewsItem>();
+    public DbSet<ScoutReport> ScoutReports => Set<ScoutReport>();
+    public DbSet<PlayerSeasonLine> PlayerSeasonLines => Set<PlayerSeasonLine>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -85,8 +88,78 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(t => t.Name).IsRequired().HasMaxLength(120);
             e.Property(t => t.Country).IsRequired().HasMaxLength(60);
             e.Property(t => t.LogoUrl).HasMaxLength(500);
+            // Clubs saved before the backroom existed had ordinary staff.
+            e.Property(t => t.FitnessStaff).HasDefaultValue(1);
+            e.Property(t => t.MedicalStaff).HasDefaultValue(1);
+            e.Property(t => t.YouthStaff).HasDefaultValue(1);
             e.Property(t => t.Budget).HasPrecision(18, 2);
             e.HasIndex(t => new { t.SeasonId, t.Country });
+
+            // Stored as five columns on the club. No database default: EF would treat Low, the enum's zero, as unset and write the default instead. The migration fills existing clubs with Normal.
+            e.OwnsOne(t => t.Instructions, i =>
+            {
+                i.Property(x => x.Pressing).HasColumnName("Pressing");
+                i.Property(x => x.Tempo).HasColumnName("Tempo");
+                i.Property(x => x.Width).HasColumnName("Width");
+                i.Property(x => x.DefensiveLine).HasColumnName("DefensiveLine");
+                i.Property(x => x.Directness).HasColumnName("Directness");
+            });
+            e.Navigation(t => t.Instructions).IsRequired();
+
+            // A season of the club's money, and the season before: columns on the club.
+            e.OwnsOne(t => t.Ledger, l =>
+            {
+                l.Property(x => x.Income).HasColumnName("LedgerIncome").HasPrecision(18, 2);
+                l.Property(x => x.Gate).HasColumnName("LedgerGate").HasPrecision(18, 2);
+                l.Property(x => x.Prizes).HasColumnName("LedgerPrizes").HasPrecision(18, 2);
+                l.Property(x => x.Sales).HasColumnName("LedgerSales").HasPrecision(18, 2);
+                l.Property(x => x.BoardGrants).HasColumnName("LedgerBoardGrants").HasPrecision(18, 2);
+                l.Property(x => x.Wages).HasColumnName("LedgerWages").HasPrecision(18, 2);
+                l.Property(x => x.Purchases).HasColumnName("LedgerPurchases").HasPrecision(18, 2);
+                l.Property(x => x.Building).HasColumnName("LedgerBuilding").HasPrecision(18, 2);
+                l.Property(x => x.Scouting).HasColumnName("LedgerScouting").HasPrecision(18, 2);
+                l.Property(x => x.Staff).HasColumnName("LedgerStaff").HasPrecision(18, 2);
+                l.Property(x => x.Sponsor).HasColumnName("LedgerSponsor").HasPrecision(18, 2);
+                l.Ignore(x => x.TotalIn);
+                l.Ignore(x => x.TotalOut);
+                l.Ignore(x => x.Balance);
+            });
+            e.Navigation(t => t.Ledger).IsRequired();
+            e.OwnsOne(t => t.LastLedger, l =>
+            {
+                l.Property(x => x.Income).HasColumnName("LastLedgerIncome").HasPrecision(18, 2);
+                l.Property(x => x.Gate).HasColumnName("LastLedgerGate").HasPrecision(18, 2);
+                l.Property(x => x.Prizes).HasColumnName("LastLedgerPrizes").HasPrecision(18, 2);
+                l.Property(x => x.Sales).HasColumnName("LastLedgerSales").HasPrecision(18, 2);
+                l.Property(x => x.BoardGrants).HasColumnName("LastLedgerBoardGrants").HasPrecision(18, 2);
+                l.Property(x => x.Wages).HasColumnName("LastLedgerWages").HasPrecision(18, 2);
+                l.Property(x => x.Purchases).HasColumnName("LastLedgerPurchases").HasPrecision(18, 2);
+                l.Property(x => x.Building).HasColumnName("LastLedgerBuilding").HasPrecision(18, 2);
+                l.Property(x => x.Scouting).HasColumnName("LastLedgerScouting").HasPrecision(18, 2);
+                l.Property(x => x.Staff).HasColumnName("LastLedgerStaff").HasPrecision(18, 2);
+                l.Property(x => x.Sponsor).HasColumnName("LastLedgerSponsor").HasPrecision(18, 2);
+                l.Ignore(x => x.TotalIn);
+                l.Ignore(x => x.TotalOut);
+                l.Ignore(x => x.Balance);
+            });
+            e.Navigation(t => t.LastLedger).IsRequired();
+
+            // The club's records from closed seasons: columns on the club.
+            e.OwnsOne(t => t.Records, r =>
+            {
+                r.Property(x => x.BiggestWinFor).HasColumnName("RecordBiggestWinFor");
+                r.Property(x => x.BiggestWinAgainst).HasColumnName("RecordBiggestWinAgainst");
+                r.Property(x => x.BiggestWinOpponent).HasColumnName("RecordBiggestWinOpponent").HasMaxLength(100);
+                r.Property(x => x.BiggestWinYear).HasColumnName("RecordBiggestWinYear");
+                r.Property(x => x.HeaviestDefeatFor).HasColumnName("RecordHeaviestDefeatFor");
+                r.Property(x => x.HeaviestDefeatAgainst).HasColumnName("RecordHeaviestDefeatAgainst");
+                r.Property(x => x.HeaviestDefeatOpponent).HasColumnName("RecordHeaviestDefeatOpponent").HasMaxLength(100);
+                r.Property(x => x.HeaviestDefeatYear).HasColumnName("RecordHeaviestDefeatYear");
+                r.Property(x => x.TopScorerGoals).HasColumnName("RecordTopScorerGoals");
+                r.Property(x => x.TopScorerName).HasColumnName("RecordTopScorerName").HasMaxLength(100);
+                r.Property(x => x.TopScorerYear).HasColumnName("RecordTopScorerYear");
+            });
+            e.Navigation(t => t.Records).IsRequired();
 
             e.HasMany(t => t.Players)
                 .WithOne(p => p.Team)
@@ -144,6 +217,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(r => r.CompetitionName).IsRequired().HasMaxLength(120);
             e.Property(r => r.Country).HasMaxLength(60);
             e.Property(r => r.ChampionTeamName).HasMaxLength(120);
+            e.Property(r => r.TopScorerName).HasMaxLength(100);
+            e.Property(r => r.TopScorerTeamName).HasMaxLength(120);
+            e.Property(r => r.PlayerOfSeasonName).HasMaxLength(100);
+            e.Property(r => r.PlayerOfSeasonTeamName).HasMaxLength(120);
+            e.Property(r => r.YoungPlayerName).HasMaxLength(100);
+            e.Property(r => r.YoungPlayerTeamName).HasMaxLength(120);
             e.Property(r => r.UserBudget).HasPrecision(18, 2);
 
             // A career is read year by year, newest first.
@@ -152,6 +231,46 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasOne(r => r.Season)
                 .WithMany(s => s.History)
                 .HasForeignKey(r => r.SeasonId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ScoutReport>(e =>
+        {
+            e.Property(r => r.PlayerName).IsRequired().HasMaxLength(100);
+
+            // One report per player in a save.
+            e.HasIndex(r => new { r.SeasonId, r.PlayerId }).IsUnique();
+
+            e.HasOne(r => r.Season)
+                .WithMany()
+                .HasForeignKey(r => r.SeasonId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<NewsItem>(e =>
+        {
+            e.Property(n => n.Headline).IsRequired().HasMaxLength(160);
+            e.Property(n => n.Body).HasMaxLength(400);
+
+            // The feed is read newest first, and trimmed oldest first.
+            e.HasIndex(n => new { n.SeasonId, n.Year, n.Week });
+
+            e.HasOne(n => n.Season)
+                .WithMany()
+                .HasForeignKey(n => n.SeasonId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<PlayerSeasonLine>(e =>
+        {
+            e.Property(l => l.TeamName).IsRequired().HasMaxLength(120);
+
+            // A player's page reads his lines within one save.
+            e.HasIndex(l => new { l.SeasonId, l.PlayerId });
+
+            e.HasOne(l => l.Season)
+                .WithMany()
+                .HasForeignKey(l => l.SeasonId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -172,6 +291,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(m => new { m.CompetitionId, m.WeekNumber });
             e.HasIndex(m => m.TieId);
             e.Property(m => m.GroupName).HasMaxLength(4);
+            e.Property(m => m.GateReceipts).HasPrecision(18, 2);
             e.Ignore(m => m.WentToPenalties);
 
             // Both FKs point at Team, so neither may cascade.

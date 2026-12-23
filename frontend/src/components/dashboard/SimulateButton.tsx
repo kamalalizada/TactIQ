@@ -16,9 +16,9 @@ export function SimulateButton({
         className="mt-4 w-full rounded-md bg-accent px-4 py-2.5 text-sm font-bold tracking-wide text-white uppercase transition-colors hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-40"
         onClick={onSimulate}
         disabled={isPending || hasPendingUserMatch}
-        title={hasPendingUserMatch ? 'Play your own match first' : undefined}
+        title={hasPendingUserMatch ? 'Əvvəlcə öz matçınızı oynayın' : undefined}
       >
-        {isPending ? 'Simulating…' : 'Simulate Week'}
+        {isPending ? 'Simulyasiya olunur…' : 'Həftəni simulyasiya et'}
       </button>
 
       {hasPendingUserMatch && (

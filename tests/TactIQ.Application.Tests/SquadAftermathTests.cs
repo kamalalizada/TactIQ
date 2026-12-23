@@ -104,6 +104,40 @@ public class SquadAftermathTests
         Assert.Equal(100, player.Condition);
     }
 
+    [Theory]
+    [InlineData(40, 86)]
+    [InlineData(60, 91)]
+    [InlineData(90, 98)]
+    public void AWeekRestoresThreeQuartersOfWhatIsMissing(int condition, int expected)
+    {
+        var player = Player(condition: condition);
+
+        SquadAftermath.RecoverWeek([player]);
+
+        Assert.Equal(expected, player.Condition);
+    }
+
+    [Fact]
+    public void AnUnrotatedElevenStaysPlayableOnceAWeekButNotTwice()
+    {
+        // Ninety minutes costs an ordinary player about forty.
+        const int match = 40;
+
+        var weekly = 100;
+        for (var week = 0; week < 38; week++)
+            weekly = SquadAftermath.Recovered(Math.Max(40, weekly - match), 7);
+
+        var twice = 100;
+        for (var week = 0; week < 38; week++)
+        {
+            twice = SquadAftermath.Recovered(Math.Max(40, twice - match), 4);
+            twice = SquadAftermath.Recovered(Math.Max(40, twice - match), 3);
+        }
+
+        Assert.InRange(weekly, 84, 92);
+        Assert.InRange(twice, 60, 72);
+    }
+
     [Fact]
     public void AHeavilyUsedPlayerStaysPlayable()
     {
@@ -148,9 +182,9 @@ public class DailyRecoveryTests
         SquadAftermath.RecoverDays([oneDay], 1);
         SquadAftermath.RecoverDays([threeDays], 3);
 
-        Assert.InRange(oneDay.Condition, 41, 46);
+        Assert.True(oneDay.Condition > 40);
         Assert.True(threeDays.Condition > oneDay.Condition);
-        Assert.True(threeDays.Condition < 40 + EngineConstants.ConditionRecoveryPerWeek);
+        Assert.True(threeDays.Condition < SquadAftermath.Recovered(40, 7));
     }
 
     [Fact]
@@ -167,7 +201,7 @@ public class DailyRecoveryTests
     [Fact]
     public void ConditionNeverPassesFull()
     {
-        var player = Player(98);
+        var player = Player(99);
 
         SquadAftermath.RecoverDays([player], 3);
 

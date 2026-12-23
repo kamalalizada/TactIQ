@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 
 import { seasonApi } from '@/api/endpoints'
 import { PlayerCard } from '@/components/PlayerCard'
+import { TeamMatches } from '@/components/TeamMatches'
 import { Shell } from '@/components/Shell'
 import { EmptyNote, ErrorNote, Spinner } from '@/components/States'
 import { Badge } from '@/components/ui/Badge'
@@ -53,7 +54,7 @@ export function TeamDetailPage() {
   if (!team) {
     return (
       <Shell>
-        <EmptyNote>Team not found.</EmptyNote>
+        <EmptyNote>Komanda tapılmadı.</EmptyNote>
       </Shell>
     )
   }
@@ -66,7 +67,7 @@ export function TeamDetailPage() {
     <Shell>
       <div className="mb-6">
         <Link to={`/seasons/${seasonId}/teams`} className="text-xs text-muted hover:text-accent">
-          ← Teams
+          ← Komandalar
         </Link>
       </div>
 
@@ -78,10 +79,10 @@ export function TeamDetailPage() {
         <div className="flex items-center gap-4">
           <TeamCrest name={team.name} logoUrl={team.logoUrl} size="lg" />
           <div>
-            <h2 className="text-xl font-bold">{team.name}</h2>
+            <h2 className="page-title">{team.name}</h2>
             {isUserTeam && (
               <div className="mt-1">
-                <Badge tone="accent">Your team</Badge>
+                <Badge tone="accent">Sizin klubunuz</Badge>
               </div>
             )}
           </div>
@@ -94,8 +95,10 @@ export function TeamDetailPage() {
         </div>
       </div>
 
-      <Section title="Starting XI" players={starters} />
-      <Section title="Bench" players={bench} />
+      <TeamMatches seasonId={seasonId} teamId={team.id} />
+
+      <Section title="İlk 11" players={starters} />
+      <Section title="Ehtiyat" players={bench} />
     </Shell>
   )
 }
@@ -105,10 +108,10 @@ function Section({ title, players }: { title: string; players: Player[] }) {
 
   return (
     <section className="mb-8">
-      <h3 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">
+      <h3 className="mb-3 card-title tracking-wide text-muted uppercase">
         {title} <span className="text-muted/60">({players.length})</span>
       </h3>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {players.map((player) => (
           <PlayerCard key={player.id} player={player} />
         ))}

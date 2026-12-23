@@ -31,7 +31,7 @@ public static class KnockoutBracket
         var last = LastPlayoffPlace(ranked.Count);
 
         if (ranked.Count < last)
-            throw new ArgumentException($"A play-off needs at least {last} clubs.", nameof(ranked));
+            throw new ArgumentException($"Pley-offa ən azı {last} klub lazımdır.", nameof(ranked));
 
         return Enumerable.Range(1, direct)
             .Select(k => (ranked[direct + k - 1], ranked[last - k]))
@@ -48,7 +48,7 @@ public static class KnockoutBracket
         var direct = DirectPlaces(ranked.Count);
 
         if (playoffWinners.Count != direct)
-            throw new ArgumentException($"Expected {direct} play-off winners.", nameof(playoffWinners));
+            throw new ArgumentException($"Pley-offun {direct} qalibi olmalıdır.", nameof(playoffWinners));
 
         return Enumerable.Range(1, direct)
             .Select(i => (ranked[i - 1], playoffWinners[direct - i]))
@@ -70,7 +70,7 @@ public static class KnockoutBracket
         }
 
         if (order.Count != ties)
-            throw new ArgumentException("A bracket needs a power of two ties.", nameof(ties));
+            throw new ArgumentException("Pley-off cədvəlində qarşılaşmaların sayı 2-nin qüvvəti olmalıdır.", nameof(ties));
 
         // Doubling gives the standard seeding: 1,8,4,5,2,7,3,6 for eight ties.
         return order;
@@ -80,7 +80,7 @@ public static class KnockoutBracket
     public static IReadOnlyList<(Guid First, Guid Second)> NextRound(IReadOnlyList<Guid> winnersInBracketOrder)
     {
         if (winnersInBracketOrder.Count % 2 != 0)
-            throw new ArgumentException("A round needs an even number of winners.", nameof(winnersInBracketOrder));
+            throw new ArgumentException("Turda qaliblərin sayı cüt olmalıdır.", nameof(winnersInBracketOrder));
 
         return Enumerable.Range(0, winnersInBracketOrder.Count / 2)
             .Select(i => (winnersInBracketOrder[2 * i], winnersInBracketOrder[2 * i + 1]))

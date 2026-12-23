@@ -16,6 +16,8 @@ import {
   type EuropeTableRow,
   type Match,
 } from '@/types'
+import { Icon } from '@/components/ui/Icon'
+import { countryName } from '@/lib/countries'
 
 // The knockout rounds in the order they are played. The Conference League's
 // smaller bracket has no last 16, so empty rounds are left out per competition.
@@ -69,7 +71,7 @@ export function EuropePage() {
     <Shell>
       <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">Avropa</h2>
+          <h2 className="page-title">Avropa</h2>
           <p className="mt-0.5 text-sm text-muted">
             Avropa matçları həftə ortası oynanılır: Çempionlar Liqası 2-ci və 3-cü gün, Avropa
             və Konfrans liqaları 4-cü gün.
@@ -95,9 +97,7 @@ export function EuropePage() {
 
       {competition.winnerName && (
         <div className="mb-5 flex items-center gap-3 rounded-lg border border-draw/40 bg-draw/10 px-4 py-3">
-          <span className="text-2xl" aria-hidden>
-            🏆
-          </span>
+          <Icon name="cup" size={20} className="text-draw" />
           <div>
             <p className="text-[0.65rem] tracking-wide text-muted uppercase">
               {COMPETITION_LABELS[competition.kind]} qalibi
@@ -206,7 +206,7 @@ function PhaseTable({ competition }: { competition: EuropeOverview }) {
                     <TeamCrest name={row.teamName} logoUrl={row.logoUrl} size="xs" />
                     <span className="truncate">{row.teamName}</span>
                     <span className="hidden shrink-0 text-[0.65rem] text-muted sm:inline">
-                      {row.country}
+                      {countryName(row.country)}
                     </span>
                   </span>
                 </td>
@@ -251,10 +251,10 @@ function Matchdays({ matches }: { matches: Match[] }) {
   const weeks = [...new Set(phase.map((m) => m.weekNumber))].sort((a, b) => a - b)
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {weeks.map((week, index) => (
         <section key={week} className="rounded-lg border border-line bg-panel p-3">
-          <h3 className="mb-2 flex items-baseline justify-between text-sm font-semibold">
+          <h3 className="mb-2 flex items-baseline justify-between card-title">
             <span>{index + 1}-ci tur</span>
             <span className="text-xs font-normal text-muted">{week}-ci həftə</span>
           </h3>
@@ -306,13 +306,13 @@ function MatchLine({ match }: { match: Match }) {
   )
 }
 
-interface Tie {
+export interface Tie {
   tieId: string
   slot: number
   legs: Match[]
 }
 
-function tiesOf(matches: Match[], round: CupRound): Tie[] {
+export function tiesOf(matches: Match[], round: CupRound): Tie[] {
   const byTie = new Map<string, Match[]>()
   for (const m of matches) {
     if (m.round !== round || !m.tieId) continue
@@ -362,7 +362,7 @@ function Knockouts({ matches }: { matches: Match[] }) {
   )
 }
 
-function TieCard({ tie }: { tie: Tie }) {
+export function TieCard({ tie }: { tie: Tie }) {
   const first = tie.legs[0]
   const homeId = first.homeTeamId
   const played = tie.legs.filter((l) => l.isPlayed)

@@ -39,7 +39,11 @@ public record Squad(
     int Strength,
     /// <summary>The shape this club lines up in, which its squad is built for.</summary>
     string Formation,
-    IReadOnlyList<SquadPlayer> Players);
+    IReadOnlyList<SquadPlayer> Players,
+    /// <summary>The tier of the country's pyramid: 1 for the top flight.</summary>
+    int Division = 1,
+    /// <summary>A big club's second team, which can never be promoted.</summary>
+    bool ReserveTeam = false);
 
 /// <summary>Real club squads, embedded so seeding needs no external files at runtime.</summary>
 public static class SquadData
@@ -50,9 +54,9 @@ public static class SquadData
 
     public static IReadOnlyList<Squad> All => Cache.Value;
 
-    /// <summary>Clubs of one domestic league, strongest first.</summary>
-    public static IReadOnlyList<Squad> ForCountry(string country) =>
-        All.Where(s => string.Equals(s.Country, country, StringComparison.OrdinalIgnoreCase))
+    /// <summary>Clubs of one domestic league, strongest first: the top flight unless a tier is named.</summary>
+    public static IReadOnlyList<Squad> ForCountry(string country, int division = 1) =>
+        All.Where(s => string.Equals(s.Country, country, StringComparison.OrdinalIgnoreCase) && s.Division == division)
            .OrderByDescending(s => s.Strength)
            .ToList();
 
@@ -69,9 +73,9 @@ public static class SquadData
     public static IReadOnlyList<Squad> Playable => All.Where(IsPlayable).ToList();
 
     /// <summary>Whether a league has clubs and every one of them is ready to play.</summary>
-    public static bool IsLeagueReady(string country)
+    public static bool IsLeagueReady(string country, int division = 1)
     {
-        var squads = ForCountry(country);
+        var squads = ForCountry(country, division);
         return squads.Count > 0 && squads.All(IsPlayable);
     }
 

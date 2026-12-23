@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TactIQ.Application.Matches;
 using TactIQ.Application.Seasons;
 using TactIQ.Application.Statistics;
 using TactIQ.Infrastructure.Identity;
@@ -10,7 +11,8 @@ namespace TactIQ.API.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/seasons")]
-public class SeasonsController(ISeasonService seasons) : ControllerBase
+public class SeasonsController(
+    ISeasonService seasons, IMatchDetailService matchDetails, IPlayerSeasonService playerSeasons) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)
                              ?? throw new InvalidOperationException("Authenticated user has no id claim.");
@@ -58,6 +60,35 @@ public class SeasonsController(ISeasonService seasons) : ControllerBase
         CancellationToken ct) =>
         Ok(await seasons.SetUserTeamAsync(UserId, seasonId, request.TeamId, ct));
 
+    /// <summary>Sets the managed club's standing instructions.</summary>
+    [HttpPatch("{seasonId:guid}/instructions")]
+    public async Task<ActionResult<TeamDto>> SetInstructions(
+        Guid seasonId,
+        TeamInstructionsDto request,
+        CancellationToken ct) =>
+        Ok(await seasons.SetInstructionsAsync(UserId, seasonId, request, ct));
+
+    /// <summary>Sets how hard the managed club trains.</summary>
+    [HttpPatch("{seasonId:guid}/training")]
+    public async Task<ActionResult<TeamDto>> SetTraining(
+        Guid seasonId,
+        SetTrainingRequest request,
+        CancellationToken ct) =>
+        Ok(await seasons.SetTrainingAsync(UserId, seasonId, request.Level, ct));
+
+    /// <summary>Hands the managed club's armband to one of its players.</summary>
+    [HttpPatch("{seasonId:guid}/captain")]
+    public async Task<ActionResult<TeamDto>> SetCaptain(Guid seasonId, SetCaptainRequest request, CancellationToken ct) =>
+        Ok(await seasons.SetCaptainAsync(UserId, seasonId, request.PlayerId, ct));
+
+    /// <summary>Names the managed club's corner, free-kick and penalty takers.</summary>
+    [HttpPatch("{seasonId:guid}/set-pieces")]
+    public async Task<ActionResult<TeamDto>> SetSetPieceTakers(
+        Guid seasonId,
+        SetPieceTakersRequest request,
+        CancellationToken ct) =>
+        Ok(await seasons.SetSetPieceTakersAsync(UserId, seasonId, request, ct));
+
     /// <summary>Sets the managed club's formation and starting eleven.</summary>
     [HttpPatch("{seasonId:guid}/lineup")]
     public async Task<ActionResult<TeamDto>> SetLineup(
@@ -81,6 +112,21 @@ public class SeasonsController(ISeasonService seasons) : ControllerBase
         [FromQuery] Guid? competitionId,
         CancellationToken ct) =>
         Ok(await seasons.GetStatisticsAsync(UserId, seasonId, competitionId, ct));
+
+    /// <summary>One played match: timeline, both sides' numbers, every player's line.</summary>
+    [HttpGet("{seasonId:guid}/matches/{matchId:guid}")]
+    public async Task<ActionResult<MatchDetailDto>> Match(Guid seasonId, Guid matchId, CancellationToken ct) =>
+        Ok(await matchDetails.GetAsync(UserId, seasonId, matchId, ct));
+
+    /// <summary>One club's matches this season in every competition, played and to come.</summary>
+    [HttpGet("{seasonId:guid}/teams/{teamId:guid}/matches")]
+    public async Task<ActionResult<IReadOnlyList<MatchDto>>> TeamMatches(Guid seasonId, Guid teamId, CancellationToken ct) =>
+        Ok(await seasons.GetTeamMatchesAsync(UserId, seasonId, teamId, ct));
+
+    /// <summary>One player's season: every match he played and the totals.</summary>
+    [HttpGet("{seasonId:guid}/players/{playerId:guid}")]
+    public async Task<ActionResult<PlayerSeasonDto>> Player(Guid seasonId, Guid playerId, CancellationToken ct) =>
+        Ok(await playerSeasons.GetAsync(UserId, seasonId, playerId, ct));
 
     [HttpGet("{seasonId:guid}/head-to-head")]
     public async Task<ActionResult<HeadToHeadSummary>> HeadToHead(
