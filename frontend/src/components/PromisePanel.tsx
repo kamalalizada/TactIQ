@@ -50,7 +50,7 @@ export function PromisePanel({ seasonId, player }: { seasonId: string; player: P
             type="button"
             disabled={promise.isPending}
             onClick={() => promise.mutate()}
-            className="w-full rounded bg-violet px-3 py-1.5 text-sm font-semibold text-white hover:bg-violet/85 disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
+            className="w-full rounded bg-chalk px-3 py-1.5 text-sm font-semibold text-[#0a0e13] hover:bg-white disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
           >
             Oynayacağına söz ver
           </button>

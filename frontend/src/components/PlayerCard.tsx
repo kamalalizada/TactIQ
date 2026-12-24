@@ -39,7 +39,7 @@ export function PlayerCard({ player }: { player: Player }) {
 
         <div className="shrink-0 text-right">
           <div
-            className={`text-2xl leading-none font-black ${overallTone(player.overall)}`}
+            className={`text-2xl leading-none font-pitch font-black ${overallTone(player.overall)}`}
             title={player.isEstimate ? ESTIMATE_NOTE : undefined}
           >
             {shownRating(player)}

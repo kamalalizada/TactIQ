@@ -60,7 +60,7 @@ export function MatchDetailPage() {
         <p className="mb-3 text-center text-xs text-muted">{m.competitionName}</p>
         <div className="flex items-center justify-center gap-4">
           <TeamSide name={m.homeTeamName} logoUrl={m.homeTeamLogoUrl} />
-          <p className="text-4xl font-bold tabular-nums">
+          <p className="text-4xl font-pitch font-black tabular-nums">
             {m.homeGoals} – {m.awayGoals}
           </p>
           <TeamSide name={m.awayTeamName} logoUrl={m.awayTeamLogoUrl} />

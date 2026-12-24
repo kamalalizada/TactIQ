@@ -6,6 +6,7 @@ import { clubApi } from '@/api/endpoints'
 import { Shell } from '@/components/Shell'
 import { EmptyNote, ErrorNote, Spinner } from '@/components/States'
 import { PositionBadge } from '@/components/ui/Badge'
+import { StatStrip } from '@/components/ui/StatStrip'
 import { BOARD_GOAL_LABELS } from '@/lib/board'
 import { money, signedMoney } from '@/lib/money'
 import { moraleLabel, moraleTone, TONE_TEXT } from '@/lib/spirit'
@@ -68,7 +69,7 @@ export function ClubPage() {
           </p>
           <Link
             to={`/seasons/${seasonId}/pick-team`}
-            className="mt-4 inline-block rounded-lg bg-violet px-5 py-2.5 text-sm font-semibold text-white hover:bg-violet/85"
+            className="mt-4 inline-block rounded-[5px] bg-chalk px-5 py-2.5 text-sm font-semibold text-[#0a0e13] hover:bg-white"
           >
             Yeni klub seç
           </Link>
@@ -93,6 +94,35 @@ export function ClubPage() {
           Maliyyə, idarə heyətinin hədəfi və oyunçu müqavilələri.
         </p>
       </header>
+
+      <StatStrip
+        items={[
+          { label: 'Büdcə', value: money(finances.budget), tone: 'win', sub: 'Transfer üçün qalan' },
+          {
+            label: 'Həftəlik balans',
+            value: signedMoney(finances.weeklyNet),
+            tone: finances.weeklyNet >= 0 ? 'win' : 'loss',
+            sub: 'Gəlir maaşlardan sonra, bilet xaric',
+          },
+          {
+            label: 'Bilet gəliri',
+            value: money(finances.gateThisSeason),
+            sub: `${finances.homeMatchesPaid} ev oyunu`,
+          },
+          {
+            label: 'Etimad',
+            value: `${Math.round(board.confidence)}%`,
+            tone: board.confidence >= 60 ? 'win' : board.confidence >= 35 ? 'draw' : 'loss',
+            sub: BOARD_GOAL_LABELS[board.goal],
+          },
+          {
+            label: 'Liqada yer',
+            value: board.currentRank ? `${board.currentRank}` : '–',
+            tone: 'accent',
+            sub: `${board.leagueSize} klub · hədəf 1–${board.targetRank}`,
+          },
+        ]}
+      />
 
       <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-2">
         <FinancesCard finances={finances} />
@@ -445,7 +475,7 @@ function StaffCard({ seasonId, staff, bill }: { seasonId: string; staff: StaffPo
                       onClick={() => change.mutate({ role: post.role, level: l.level })}
                       className={`rounded-md px-2 py-0.5 text-xs font-semibold transition ${
                         l.level === post.level
-                          ? 'bg-violet text-white'
+                          ? 'bg-chalk text-[#0a0e13]'
                           : 'bg-white/5 text-muted hover:bg-white/10 hover:text-ink'
                       }`}
                     >
@@ -519,7 +549,7 @@ function AcademyCard({ seasonId, prospects }: { seasonId: string; prospects: Pro
                 type="button"
                 disabled={decide.isPending}
                 onClick={() => decide.mutate({ id: boy.id, sign: true })}
-                className="rounded-md bg-violet px-2.5 py-1 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+                className="rounded-md bg-chalk px-2.5 py-1 text-xs font-semibold text-[#0a0e13] transition hover:brightness-110 disabled:opacity-50"
               >
                 Heyətə götür
               </button>
@@ -575,7 +605,7 @@ function SponsorCard({ seasonId, sponsor }: { seasonId: string; sponsor: Sponsor
                     type="button"
                     disabled={sign.isPending}
                     onClick={() => sign.mutate(offer.deal)}
-                    className="rounded-md bg-violet px-2.5 py-1 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+                    className="rounded-md bg-chalk px-2.5 py-1 text-xs font-semibold text-[#0a0e13] transition hover:brightness-110 disabled:opacity-50"
                   >
                     İmzala · {money(offer.signingFee)}
                   </button>
@@ -655,7 +685,7 @@ function StadiumCard({ seasonId, stadium }: { seasonId: string; stadium: Stadium
           type="button"
           disabled={stadium.blocked !== null || build.isPending}
           onClick={() => build.mutate()}
-          className="mt-3 w-full rounded bg-violet px-3 py-1.5 text-sm font-semibold text-white hover:bg-violet/85 disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
+          className="mt-3 w-full rounded bg-chalk px-3 py-1.5 text-sm font-semibold text-[#0a0e13] hover:bg-white disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
         >
           Tribuna tik ({money(stadium.nextCost)})
         </button>
@@ -732,7 +762,7 @@ function BoardCard({ seasonId, board }: { seasonId: string; board: BoardState })
           type="button"
           disabled={!!board.budgetAskBlocked || ask.isPending}
           onClick={() => ask.mutate()}
-          className="w-full rounded bg-violet px-3 py-1.5 text-sm font-semibold text-white hover:bg-violet/85 disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
+          className="w-full rounded bg-chalk px-3 py-1.5 text-sm font-semibold text-[#0a0e13] hover:bg-white disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
         >
           Transfer büdcəsi istə
         </button>
@@ -860,7 +890,7 @@ function ContractsCard({ seasonId, contracts }: { seasonId: string; contracts: C
                           type="button"
                           disabled={renew.isPending}
                           onClick={() => renew.mutate({ playerId: c.playerId, length })}
-                          className="rounded bg-violet px-2 py-0.5 text-xs font-semibold text-white hover:bg-violet/85 disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
+                          className="rounded bg-chalk px-2 py-0.5 text-xs font-semibold text-[#0a0e13] hover:bg-white disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
                         >
                           Yenilə
                         </button>

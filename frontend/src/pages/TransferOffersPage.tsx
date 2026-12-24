@@ -111,7 +111,7 @@ export function TransferOffersPage() {
           <h3 className="mb-2.5 card-title">
             Mənə gələnlər
             {waiting.length > 0 && (
-              <span className="ml-2 rounded-full bg-violet px-2 py-0.5 text-[0.65rem] font-bold text-white">
+              <span className="ml-2 rounded-full bg-chalk px-2 py-0.5 text-[0.65rem] font-bold text-[#0a0e13]">
                 {waiting.length}
               </span>
             )}

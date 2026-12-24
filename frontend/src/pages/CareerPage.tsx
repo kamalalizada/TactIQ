@@ -74,7 +74,7 @@ export function CareerPage() {
           disabled={!data.canAdvance || advance.isPending}
           onClick={() => advance.mutate()}
           title={data.canAdvance ? undefined : 'Mövsüm bitmədən keçmək olmaz'}
-          className="rounded-lg bg-violet px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-violet/85 disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
+          className="rounded-[5px] bg-chalk px-5 py-2.5 text-sm font-semibold text-[#0a0e13] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
         >
           {advance.isPending ? 'Keçirilir…' : 'Növbəti mövsüm'}
         </button>
@@ -339,7 +339,7 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
   return (
     <div className="glass-card">
       <div className="text-[0.7rem] text-muted">{label}</div>
-      <div className={`text-2xl font-black ${accent ? 'text-win' : ''}`}>{value}</div>
+      <div className={`text-2xl font-pitch font-black ${accent ? 'text-win' : ''}`}>{value}</div>
     </div>
   )
 }

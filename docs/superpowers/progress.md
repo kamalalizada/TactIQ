@@ -1828,3 +1828,86 @@ started it, and only he may join its hub group.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
+
+## 2026-12-24 — Saytın yeni vizual kimliyi
+
+Hazırdır (worklog 71, qərar Q28). Frontend `tsc` və `build` xətasız, səhifələr ekran şəkilləri ilə yoxlanıb. Backend dəyişmədi. Əvvəlki iş (portal, sürükləmə düzəlişi) hələ commit olunmayıb, ona görə bu mesaj hamısını əhatə edir:
+
+```
+Give TactIQ a new look and rebuild the dashboard as a manager's portal
+
+The purple theme gives way to matchday graphite: a near-black, blue-cast
+ground with a fine grain, flat surfaces with hairline edges and small
+radii, and a monochrome interface in which chalk white marks the one
+action a screen turns on and a single cold cyan marks focus, progress
+and the manager's own club. Colour beyond that is data. There are no
+gradient buttons, glows or glass. Archivo replaces Inter, drawn narrow
+and heavy for headings and figures, with IBM Plex Mono for labels and
+table headings.
+
+The dashboard is a laid-out page rather than a grid of cards: a club
+masthead with place, points and a progress line cut into rounds; the
+next match as a matchday graphic across a dark pitch, beside a card for
+the man in form; the fixture run and the inbox; tactics on turf, the
+medical room, a radar of the eleven against the league, the club's
+figures and the board; and the league table as the one rail on the
+right. Sections carry a heading and a hairline instead of a box. Every
+figure comes from the data the pages already read.
+
+The sidebar has a new mark, the club between two rules and a thin
+accent on the active entry. Pitches on the squad, live and tactics
+screens are dark striped turf. Players without photographs show their
+initials in their line's colour, and on larger sizes a silhouette in a
+portrait frame; PlayerAvatar takes a photoUrl for when pictures exist.
+A club without a badge gets a shield. Each competition has its own mark.
+Twenty-six accent-filled buttons and toggles across the pages turn to
+the chalk style, the login page takes the new mark on turf, and the
+goal toast says QOL! instead of GOAL!.
+
+On the squad page a starter dragged to open grass was placed from the
+drag library's measure of his shirt, shifted by the width of the menu:
+a man on the right flank counted as off the pitch and stayed put, and
+one in the middle landed in the wrong job. The landing is now worked
+out from his own spot on the pitch.
+
+Seven dashboard components the new layout replaced are removed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+## 2026-12-24 — İdarə panelinin yeni quruluşu, sadə fon, heyətdə sürükləmə
+
+Hazırdır (worklog 69 və 70). Frontend `tsc` və `build` xətasız. Heyətdə yer dəyişmə brauzerdə skriptlə yoxlandı. Backend dəyişmədi.
+
+Commit mesajı:
+
+```
+Rebuild the dashboard as a manager's portal and fix dragging to grass
+
+The dashboard is no longer a column of admin cards. The manager's
+inbox runs down the left, grouped by week with an unread filter; the
+league table runs down the right with its zones; between them the next
+match fills the head of the page, large, with the man in the best form
+beside it, and below it tiles for the club, the run of fixtures in
+every competition, goals and the club's top scorer, the shape on a
+small board, the medical room, a radar of the eleven against the rest
+of the league and the board's confidence on a dial. Every figure comes
+from the data the pages already read.
+
+The theme is deep indigo with one violet accent and a lime chip for
+ratings, on a plain ground: no glows, no pitch drawn behind the page,
+no gradients on buttons and no glass. Pages run wider on a large
+screen. The sidebar carries the club's crest and budget; the club page
+opens with five headline figures; the squad bench shows each man's
+initials, role, condition and rating. Seven dashboard components the
+new layout replaced are removed, one of them still carrying a line in
+English.
+
+On the squad page a starter dragged to open grass was placed from the
+drag library's measure of his shirt, which came out shifted by the
+width of the menu: a man on the right flank counted as off the pitch
+and stayed put, and one in the middle landed in the wrong job. The
+landing is now worked out from his own spot on the pitch.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```

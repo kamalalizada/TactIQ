@@ -47,7 +47,7 @@ export function TrainingPicker({
               aria-pressed={active}
               onClick={() => !active && onChange(option.level)}
               className={`rounded border px-2 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 ${
-                active ? 'border-accent bg-accent text-white' : 'border-line bg-bg text-muted hover:text-ink'
+                active ? 'border-accent bg-chalk text-[#0a0e13]' : 'border-line bg-bg text-muted hover:text-ink'
               }`}
             >
               {option.label}

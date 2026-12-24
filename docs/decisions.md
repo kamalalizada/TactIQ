@@ -1184,3 +1184,14 @@ Kamal kod yoxlamasından 13 bəndlik siyahı gətirdi. Hər bəndi kodda yoxlad�
 - **(10) Yüksəlmə və düşmə.** Klubun gəliri yeni liqanın səviyyəsinə keçir, maaş nisbəti ilə eyni payda (ikinci liqa 30%). Düşəndə hər müqavilənin "düşmə bəndi" maaşı eyni payda azaldır, beləcə maaş fondu gəlirə nisbətən əvvəlki kimi qalır. Yüksələndə maaşlar dəyişmir, yeni müqavilələr yeni liqanın maaşı ilə bağlanır.
 - **(11) Tərk edilən klub.** Menecer işdən çıxarılanda və ya başqa kluba keçəndə köhnə klubunda məşq yenidən "Normal" olur, standart vəziyyət icraçıları və kapitan da sıfırlanır. Artıq keçirilmiş məşq həftələri isə yay inkişafında yenə sayılır.
 - **(12) Gənclər məşqçisi.** Onun işi yalnız yayda oxunur. Ona görə daha yüksək səviyyəli gənclər məşqçisi tutulanda mövsümün keçən həftələri üçün haqq fərqi dərhal ödənir, `Ledger.Staff` başlığı altında. Beləcə ilin hansı həftəsində tutulsa da, il ərzində eyni məbləğ ödənir. Bu məbləğ klub səhifəsində səviyyə düyməsinin izahında göstərilir. Fitnes məşqçisi və fizioterapevt hər həftə təsir edir, onlara bu qayda tətbiq olunmur.
+
+## Q28 — Saytın yeni vizual kimliyi (2026-12-24)
+
+Kamal tam yeni, "AI kimi görünməyən", premium futbol menecer oyunu görünüşü istədi; funksionallıq dəyişməməli idi. Qərarlarım:
+
+- **Rəng.** Bənövşəyi tema tamamilə getdi. Fon qrafit-göydür (#080b10), səthlər bir pillə açıqdır, sərhədlər incə xətdir. İnterfeysin özü monoxromdur: əsas düymə təbaşir-ağdır (#eef2ea, tünd yazı), tək vurğu soyuq mavidir (#3ec6e0) və yalnız fokus, irəliləyiş və menecerin öz klubu üçündür. Qalan rənglər məlumatdır: nəticə, mövqe, zona, kart. Heç bir yerdə rəng keçidi (gradient düymə), parıltı və şüşə effekti yoxdur.
+- **Şrift.** Inter (ümumi SaaS görünüşü) Archivo ilə əvəz olundu. Başlıqlar eyni ailənin dar, ağır variantıdır (font-stretch 66–72%), etiketlər və cədvəl başlıqları IBM Plex Mono-dur (yayım qrafikasındakı xırda yazı kimi).
+- **Forma.** Künclər 4–6 px-dir, kartın kölgəsi yoxdur. İdarə panelində bölmələr qutuya salınmır: başlıq dar böyük hərflərlə yazılır və yanından incə xətt uzanır. Yalnız cədvəl, növbəti matç və taktika lövhəsi öz səthində durur.
+- **Futbol elementləri.** Növbəti matç qaranlıq meydança üzərində matç günü qrafikası kimidir (biçmə zolaqları, mərkəz dairəsi, iki klub üz-üzə, "VS"). Formada olan oyunçu reytinqi küncdə olan oyunçu kartıdır. Meydançalar (heyət, canlı matç, taktika) parlaq yaşıldan tünd, zolaqlı çəmənə keçdi. Hər yarışın öz rəng nişanı var (ÇL göy, AL narıncı, KL yaşıl, kubok qırmızı).
+- **Fotosuz oyunçular.** Kiçik ölçüdə baş hərflər mövqe rəngli dairədə, böyük ölçüdə mövqe rəngli silueti olan portret çərçivəsi. `PlayerAvatar` artıq `photoUrl` qəbul edir: foto əlavə olunanda hər yerdə avtomatik görünəcək, açılmasa çəkiliyə qayıdacaq. Loqosu olmayan klub üçün gerb dairə yox, qalxan formasındadır.
+- **Toxuma.** Fonun üstündə çox zəif dən (noise) var ki, böyük qaranlıq sahələr boş ekran kimi görünməsin.

@@ -2039,3 +2039,53 @@ Kamal köhnə görünüşü "admin panel" kimi tapdı və istinad şəkilləri i
 Yoxlanılmayan: brauzerdə canlı matça qoşulmanı və klub səhifəsindəki yeni izahı ekranda görmədim. Bunları API səviyyəsində yazılmış testlər də əhatə etmir.
 
 Yoxlama: `dotnet test` 733/733 keçdi; frontend `tsc -p tsconfig.app.json` və `npm run build` xətasızdır.
+
+## 69. İdarə panelinin yeni quruluşu, FM portalı kimi (2026-12-24)
+
+Kamal: "görünüş eyni qalıb". 67-ci bölmədəki iş yalnız rəngləri və ikonları dəyişmişdi, quruluş köhnə qalmışdı. Bu dəfə referans şəkillərə (FM portalı) görə quruluşun özü dəyişdi. Məlumatların hamısı realdır, uydurma rəqəm yoxdur.
+
+- **Tema** (`frontend/src/index.css`): indigo-bənövşəyi fon (#0a0920), panellər #15143a, vurğu bənövşəyidən (#7a6cff) maqentaya (#c94ee8) keçid, reytinq üçün laym çip (`rating-chip`), dairəvi ikon (`icon-disc`), panel plitəsi (`portal-tile`). Kartlardakı `backdrop-blur` götürüldü (şüşə effekti olmasın).
+- **Panelin quruluşu** (`pages/DashboardPage.tsx`, yeni `components/portal/`): solda məktublar, ortada klub, sağda cədvəl. 1280 pikseldən dar ekranda orta hissə birinci gəlir.
+  - `InboxPanel`: xəbər lenti həftələrə görə qruplaşdırılır, "Hamısı / Oxunmamış" süzgəci var. Xəbərlər səhifəsi ilə eyni sorğunu (`['news', seasonId]`) oxuyur.
+  - `NextMatchHero`: növbəti matç böyük gerblərlə; yarış, həftə, gün, ev/səfər; "Matçı oyna", "Rəqib hesabatı", "Heyəti qur". Yanında formada olan oyunçu (oynamış və sağlam olanlardan ən yüksək form).
+  - `ClubCard` (oyunçu sayı, orta yaş, ən yüksək reytinqli 3), `FixtureSchedule` (`seasonApi.teamMatches`: son 2 oynanmış və növbəti 5 matç, nəticə rəngli nöqtə ilə), `TeamStatTile`, `PlayerStatTile` (klubun bombardiri, olmasa ən yüksək orta reytinq), `TacticsTile` (kiçik meydançada sxem, presinq/temp/en), `MedicalTile` (zədəlilər, cəzalılar, kondisiyası 70%-dən aşağı əsas oyunçular), `DataHubTile` (ilk 11-in sahə oyunçularının 6 göstəricisi liqanın qalan klublarının ortalaması ilə radar üzərində), `BoardTile` (idarə heyətinin etimadı yarımdairəvi göstəricidə, hədəf, indiki yer; `clubApi.get`, `['club', seasonId]`).
+  - `StandingsPanel`: cədvəl bir sütunda, zona zolaqları ilə.
+  - `DashboardHeader` portal zolağına çevrildi: gerb, ad, liqa seçimi, tur, yer və xal, "Mövsümü simulyasiya et" və "Həftəni oynat". "Matçını oyna" düyməsi indi yalnız matç kartındadır, iki dəfə görünmür. Turun irəliləyişi zolağın altındadır.
+  - İstifadəsiz qalanlar silindi: `ClubHub`, `LeagueTableCard`, `MatchHubPreview`, `NewsCard`, `QuickStatsRow`, `WeekProgressBar`, `SimulateButton` (sonuncunun ingiliscə yazısı vardı).
+- **Yan menyu** (`components/Sidebar.tsx`): yuxarıda klubun gerbi, adı və büdcəsi (klub səhifəsinə aparır). Aktiv bölmə bənövşəyi keçidli fonla seçilir.
+- **Klub səhifəsi**: yuxarıda beş əsas rəqəm (`components/ui/StatStrip.tsx`): büdcə, həftəlik balans, bilet gəliri, etimad, liqada yer.
+- **Heyət səhifəsi**: ehtiyat siyahısı avatar, ad, rol, kondisiya zolağı və reytinq çipi ilə.
+- `TeamCrest`-ə `xl` ölçüsü əlavə olundu.
+
+**Yoxlama**: `tsc -p tsconfig.app.json` və `npm run build` xətasız. Ayrıca yoxlama bazasında (`tactiq_check`, sonra silindi) API və Vite işə salındı, Arsenal ilə 3 həftə oynanıldı; panelin 1440, 1920 və 390 piksel endə, heyət, klub, cədvəl, transfer, statistika və xəbərlər səhifələrinin ekran şəkilləri çəkilib baxıldı. Backend dəyişmədi, ona görə `dotnet test` yenidən işlədilmədi. Canlı matç səhifəsi ekranda yoxlanmadı.
+
+## 70. Sadə fon, geniş səhifələr, heyətdə sürükləmə səhvi (2026-12-24)
+
+Kamal: geniş ekranda səhifələrin yanı boş qalır, dizayn "AI kimi" görünməsin, heyətdə yer dəyişməni yoxla.
+
+- **Fon və vurğular** (`index.css`, `Sidebar.tsx`, `Shell.tsx`, `portal/Tile.tsx`): fondakı üç işıq ləkəsi və meydança xətləri götürüldü, yerinə başlığın altında zəif bir zolaq qaldı. Düymələrdə, irəliləyiş zolağında, yan menyuda və taktika plitəsində rəng keçidləri bir rəngə endirildi. Panellərdəki parıltı və `backdrop-blur` da götürüldü.
+- **En**: adi səhifələr `max-w-6xl` (72rem) idi, indi `max-w-[96rem]`; geniş səhifələr 110rem əvəzinə 120rem.
+- **Heyətdə sürükləmə səhvi** (`pages/SquadPage.tsx`, `landing`): oyunçunu boş yerə sürükləyəndə başlanğıc nöqtə `active.rect.current.initial`-dan oxunurdu, o isə yan menyunun eni qədər (240 px) sağa sürüşmüş gəlirdi. Ona görə sağ cinahdakı oyunçu "meydançadan kənarda" sayılıb yerindən tərpənmirdi. Ortadakı oyunçu isə səhv mövqeyə düşürdü: Saliba-nı 70 px irəli çəkəndə "Yalnız bir RB ola bilər" çıxırdı. İndi başlanğıc oyunçunun öz yerindən (`placed[playerId]`) və meydançanın ölçüsündən hesablanır.
+- **Yoxlama**: headless Edge DevTools protokolu ilə idarə olundu (skript scratchpad-da, `swaptest.mjs`). Arsenal-ın heyətində 9 addım yoxlandı, hamısı keçdi:
+  - iki oyunçuya basmaqla yer dəyişmə;
+  - sürükləməklə yer dəyişmə;
+  - ehtiyatdan basmaqla və sürükləməklə əvəzetmə;
+  - Ben White-ı boş yerə (RM) sürükləmə;
+  - Saliba-nı qısa sürükləmə (CB qalır);
+  - yadda saxlayıb səhifəni yenidən açma (11 yer eyni);
+  - API-dəki ilk 11.
+
+  Düzəlişdən əvvəl boş yerə sürükləmə uğursuz olurdu. `tsc` və `npm run build` xətasızdır.
+
+## 71. Saytın yeni vizual kimliyi (2026-12-24)
+
+Qərar: `docs/decisions.md` Q28. Backend, API, marşrutlar və məlumat dəyişmədi.
+
+- **Tokenlər** (`frontend/src/index.css`): yeni palitra, `--font-mono`, `--color-chalk`, `--color-turf`. Köhnə `violet`/`magenta` adları vurğuya bağlandı ki, bütün səhifələr birdən dəyişsin. Utility-lər yenidən yazıldı: `card`, `glass-card`, `portal-tile`, `tile`, `btn-*`, `gradient-btn` (indi təbaşir-ağ), `kicker`, `label`, `page-title`, `card-title`, `rating-chip`, `user-row`. Yeni: `section-head` (başlıq + xətt), `turf`, `row-link`. Cədvəl başlıqları mono şriftlə. Fona zəif dən əlavə olundu.
+- **Şriftlər** (`frontend/index.html`): Archivo (en oxu ilə) və IBM Plex Mono.
+- **Yan menyu** (`Sidebar.tsx`): yeni loqo (`Mark`: yuxarıdan görünən meydança), klub bloku xətlər arasında, aktiv bölmə 2 px vurğu zolağı ilə.
+- **İdarə paneli**: başlıq (`DashboardHeader.tsx`) qutusuz klub başlığına çevrildi: böyük ad, yer/xal/tur rəqəmləri, turlar üzrə seqmentli irəliləyiş xətti. `NextMatchHero.tsx` matç günü qrafikası və ayrıca "Formada olan" oyunçu kartı oldu. `Tile.tsx` qutu yox, açıq bölmədir. Kompozisiya (`DashboardPage.tsx`): sol tərəfdə matç, təqvim + məktublar, taktika/tibb/məlumat, klub rəqəmləri; sağda tək cədvəl relsi.
+- **Komponentlər**: `PlayerAvatar.tsx` (siluet portreti, `photoUrl`), `TeamCrest.tsx` (qalxan fallback), `lib/competitionTone.ts` (yarış rəngləri), `PitchView.tsx` və `LivePitch.tsx` (tünd çəmən).
+- **Səhifələr boyu**: vurğu fonu + ağ yazılı 26 düymə və seçici təbaşir-ağ əsas düymə üslubuna keçirildi (`ClubPage`, `SquadPage`, `TacticsPanel`, `InstructionsPanel`, `TrainingPicker` və s.). Böyük rəqəmlər dar başlıq şriftinə keçdi. Giriş səhifəsi yeni loqo və zolaqlı çəmən paneli aldı, arxadakı işıq ləkəsi silindi.
+- **Tərcümə**: qol bildirişindəki ingiliscə "GOAL!" "QOL!" oldu.
+- **Yoxlama**: `tsc -p tsconfig.app.json` və `npm run build` xətasız. Ayrıca bazada (`tactiq_check`, sonra silindi) API və Vite qaldırılıb headless Edge ilə ekran şəkilləri çəkildi: idarə paneli (1440, 1920, telefon), heyət, klub, cədvəl, transfer, statistika, Avropa, giriş, canlı matçın başlanğıcı. Tapılan iki problem düzəldildi: 1440 px-də klub adları gerbin yanında hərf-hərf bölünürdü (indi 2xl-dən aşağı adlar gerbin altındadır), statistikada rəqəmlər geniş şriftlə çıxırdı. Canlı matçın gedişi ekranda görülmədi.

@@ -261,7 +261,7 @@ function AdviceCard({ seasonId, report }: { seasonId: string; report: OpponentRe
                   type="button"
                   disabled={apply.isPending}
                   onClick={() => apply.mutate(advice)}
-                  className="rounded-md bg-violet px-2.5 py-1 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+                  className="rounded-md bg-chalk px-2.5 py-1 text-xs font-semibold text-[#0a0e13] transition hover:brightness-110 disabled:opacity-50"
                 >
                   Tətbiq et
                 </button>

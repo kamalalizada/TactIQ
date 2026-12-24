@@ -325,7 +325,7 @@ function Scoreboard({ state, connected }: { state: LiveState; connected: boolean
         <TeamSide name={state.homeTeamName} align="left" />
 
         <div className="shrink-0 text-center">
-          <div className="text-3xl font-black sm:text-4xl">
+          <div className="text-3xl font-pitch font-black sm:text-4xl">
             {state.homeGoals} <span className="text-muted">-</span> {state.awayGoals}
           </div>
           <div className="mt-0.5 text-xs font-semibold text-win">

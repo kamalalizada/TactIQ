@@ -102,7 +102,7 @@ function Totals({ totals: t, keepsSheets }: { totals: PlayerSeasonTotals; keepsS
       {items.map((item) => (
         <div key={item.label} className="glass-card">
           <p className="text-[0.7rem] tracking-wide text-muted uppercase">{item.label}</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{item.value}</p>
+          <p className="mt-1 text-2xl font-pitch font-black tabular-nums">{item.value}</p>
           {item.hint && <p className="text-[0.7rem] text-muted">{item.hint}</p>}
         </div>
       ))}

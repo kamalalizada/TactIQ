@@ -62,7 +62,7 @@ export function OfferModal({
             type="button"
             disabled={!valid || pending}
             onClick={() => parsed !== null && onSubmit(parsed)}
-            className="rounded-lg bg-violet px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet/85 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-[5px] bg-chalk px-5 py-2 text-sm font-semibold text-[#0a0e13] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             {pending ? 'Göndərilir…' : 'Təklifi göndər'}
           </button>
@@ -84,7 +84,7 @@ export function OfferModal({
           </div>
         </div>
         <div className="shrink-0 text-right">
-          <div className="text-2xl leading-none font-black">{shownRating(player)}</div>
+          <div className="text-2xl leading-none font-pitch font-black">{shownRating(player)}</div>
           <div className="text-[0.6rem] tracking-wide text-muted uppercase">OVR</div>
         </div>
       </div>

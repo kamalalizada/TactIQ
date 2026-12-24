@@ -3,7 +3,8 @@ import { useState } from 'react'
 /**
  * A club crest. The API serves real badge URLs, so those are used whenever they
  * are present; the lettered disc stays as the fallback for a missing or broken
- * image, with a colour derived from the name so a club always looks the same.
+ * image: a plain shield in a colour derived from the name, so a club always
+ * looks the same.
  */
 const PALETTE = [
   'bg-[#C8102E]', // red
@@ -29,6 +30,7 @@ const SIZES = {
   sm: 'size-6 text-[0.65rem]',
   md: 'size-9 text-sm',
   lg: 'size-14 text-2xl',
+  xl: 'size-20 text-4xl sm:size-24',
 } as const
 
 export function TeamCrest({
@@ -59,9 +61,10 @@ export function TeamCrest({
     <span
       aria-hidden
       title={name}
-      className={`flex shrink-0 items-center justify-center rounded-full font-black text-white ${
+      className={`flex shrink-0 items-center justify-center font-pitch font-black text-white ${
         SIZES[size]
       } ${colourFor(name)}`}
+      style={{ clipPath: 'polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%)' }}
     >
       {name.charAt(0).toUpperCase()}
     </span>

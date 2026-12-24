@@ -203,9 +203,9 @@ function StatTile({
   small?: boolean
 }) {
   return (
-    <div className="rounded-lg border border-line bg-panel p-4">
-      <p className="text-xs text-muted">{label}</p>
-      <p className={`mt-1 font-black ${small ? 'text-lg' : 'text-3xl'}`}>{value}</p>
+    <div className="rounded-[6px] border border-line/80 bg-panel p-4">
+      <p className="kicker">{label}</p>
+      <p className={`mt-2 font-pitch leading-[0.95] font-black ${small ? 'text-xl uppercase' : 'text-[2.4rem]'}`}>{value}</p>
     </div>
   )
 }

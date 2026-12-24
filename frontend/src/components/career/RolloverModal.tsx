@@ -42,7 +42,7 @@ export function RolloverModal({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg bg-violet px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet/85"
+          className="rounded-[5px] bg-chalk px-5 py-2 text-sm font-semibold text-[#0a0e13] transition-colors hover:bg-white"
         >
           {summary.nextYear}. mövsümə başla
         </button>

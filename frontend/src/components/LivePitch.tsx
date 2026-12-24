@@ -156,7 +156,7 @@ export function LivePitch({ minute, homeTeamId, homeName, awayName, homePitch, a
 
         {frame?.goal && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="animate-pulse rounded-md bg-bg/80 px-5 py-2 text-3xl font-black tracking-wide text-win">
+            <span className="animate-pulse rounded-md bg-bg/80 px-5 py-2 text-3xl font-pitch font-black tracking-wide text-win">
               QOL!
             </span>
           </div>
@@ -235,7 +235,7 @@ function Grass() {
   return (
     <g>
       {Array.from({ length: 10 }, (_, i) => (
-        <rect key={i} x={(L / 10) * i} y={0} width={L / 10} height={W} fill={i % 2 ? '#1f6b3a' : '#237a42'} />
+        <rect key={i} x={(L / 10) * i} y={0} width={L / 10} height={W} fill={i % 2 ? '#173b29' : '#1a4230'} />
       ))}
       <rect x={0} y={0} width={L} height={W} {...line} />
       <line x1={L / 2} y1={0} x2={L / 2} y2={W} {...line} />

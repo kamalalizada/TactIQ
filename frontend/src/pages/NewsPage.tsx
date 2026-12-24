@@ -80,7 +80,7 @@ export function NewsPage() {
               type="button"
               onClick={() => setFilter(option.value)}
               className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                filter === option.value ? 'bg-violet text-white' : 'text-muted hover:text-ink'
+                filter === option.value ? 'bg-chalk text-[#0a0e13]' : 'text-muted hover:text-ink'
               }`}
             >
               {option.label}

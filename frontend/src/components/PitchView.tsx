@@ -50,8 +50,8 @@ export function PitchView({
         if (typeof pitchRef === 'function') pitchRef(node)
         else if (pitchRef) pitchRef.current = node
       }}
-      className="relative mx-auto aspect-[72/109] w-full max-w-[42rem] overflow-hidden rounded-xl shadow-xl"
-      style={{ background: 'radial-gradient(ellipse at 50% 45%, #8fca55 0%, #74b443 55%, #5c9a33 100%)' }}
+      className="relative mx-auto aspect-[72/109] w-full max-w-[42rem] overflow-hidden rounded-[6px] border border-white/10"
+      style={{ background: 'repeating-linear-gradient(180deg, #173b29 0 8.333%, #1a4230 8.333% 16.666%)' }}
     >
       <PitchMarkings />
       {showZones && <ZoneGuides />}

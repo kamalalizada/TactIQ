@@ -300,7 +300,7 @@ function MarketCard({
         </div>
 
         <div className="shrink-0 text-right">
-          <div className="text-2xl leading-none font-black" title={player.isEstimate ? ESTIMATE_NOTE : undefined}>
+          <div className="text-2xl leading-none font-pitch font-black" title={player.isEstimate ? ESTIMATE_NOTE : undefined}>
             {shownRating(player)}
           </div>
           <div className="text-[0.6rem] tracking-wide text-muted uppercase">
@@ -340,7 +340,7 @@ function MarketCard({
           onClick={onBid}
           disabled={Boolean(blocked)}
           title={blocked ?? undefined}
-          className="rounded-lg bg-violet px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet/85 disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
+          className="rounded-[5px] bg-chalk px-4 py-2 text-sm font-semibold text-[#0a0e13] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:bg-white/5 disabled:text-muted"
         >
           {blocked ? 'Mümkün deyil' : 'Təklif ver'}
         </button>

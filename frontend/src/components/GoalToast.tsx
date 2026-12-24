@@ -30,7 +30,7 @@ export function GoalToast({ event, onDone }: { event: LiveEvent | null; onDone: 
           isGoal ? 'border-win/40 bg-win/15' : 'border-line bg-panel'
         }`}
       >
-        {isGoal && <p className="text-3xl font-black tracking-tight text-win">GOAL!</p>}
+        {isGoal && <p className="text-3xl font-pitch font-black tracking-tight text-win">QOL!</p>}
         <p className={`text-sm text-ink ${isGoal ? 'mt-1' : ''}`}>
           {event.minute}′ — {event.description}
         </p>

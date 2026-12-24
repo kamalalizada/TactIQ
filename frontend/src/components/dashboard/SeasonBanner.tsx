@@ -49,7 +49,7 @@ export function SeasonBanner({
             type="button"
             onClick={onNextSeason}
             disabled={advancing}
-            className="rounded-lg bg-violet px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-violet/85 disabled:opacity-40"
+            className="rounded-[5px] bg-chalk px-5 py-2.5 text-sm font-semibold text-[#0a0e13] transition-colors hover:bg-white disabled:opacity-40"
           >
             {advancing ? 'Keçirilir…' : 'Növbəti mövsüm'}
           </button>

@@ -46,7 +46,7 @@ export function TacticsPanel({
               aria-pressed={state.userStyle === style.value}
               className={`rounded border px-2 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 ${
                 state.userStyle === style.value
-                  ? 'border-accent bg-accent text-white'
+                  ? 'border-accent bg-chalk text-[#0a0e13]'
                   : 'border-line bg-bg text-muted hover:text-ink'
               }`}
             >
@@ -72,7 +72,7 @@ export function TacticsPanel({
         </div>
         <button
           type="button"
-          className="w-full rounded bg-accent px-3 py-2 text-xs font-bold tracking-wide text-white uppercase transition-colors hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-40"
+          className="w-full rounded bg-chalk px-3 py-2 text-xs font-bold tracking-wide text-[#0a0e13] uppercase transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
           disabled={disabled || state.substitutionsRemaining <= 0}
           onClick={onOpenSubstitution}
         >
@@ -92,7 +92,7 @@ export function TacticsPanel({
               aria-pressed={state.speedMultiplier === multiplier}
               className={`rounded border px-2 py-1.5 text-xs font-semibold transition-colors disabled:opacity-40 ${
                 state.speedMultiplier === multiplier
-                  ? 'border-accent bg-accent text-white'
+                  ? 'border-accent bg-chalk text-[#0a0e13]'
                   : 'border-line bg-bg text-muted hover:text-ink'
               }`}
             >

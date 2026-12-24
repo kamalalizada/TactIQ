@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 
 import { authApi } from '@/api/endpoints'
+import { Mark } from '@/components/Sidebar'
 import { ErrorNote } from '@/components/States'
 import { auth } from '@/lib/auth'
 
@@ -50,12 +51,12 @@ export function LoginPage() {
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       {/* Brand panel: the lines of a pitch drawn faintly, rather than a stock photo. */}
-      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-[#0c1018] px-14 py-12 lg:flex">
+      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-line turf px-14 py-12 lg:flex">
         <svg
           aria-hidden
           viewBox="0 0 600 900"
           preserveAspectRatio="xMidYMid slice"
-          className="absolute inset-0 h-full w-full text-violet opacity-[0.09]"
+          className="absolute inset-0 h-full w-full text-white opacity-[0.07]"
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
@@ -71,11 +72,6 @@ export function LoginPage() {
           <rect x="230" y="805" width="140" height="55" />
           <path d="M240 710a70 70 0 0 1 120 0" />
         </svg>
-        <div
-          aria-hidden
-          className="absolute inset-0 bg-[radial-gradient(ellipse_at_30%_20%,rgba(107,125,255,0.16),transparent_60%)]"
-        />
-
         <Brand size="lg" />
 
         <div className="relative">
@@ -227,20 +223,13 @@ function Brand({ size }: { size: 'md' | 'lg' }) {
   const big = size === 'lg'
   return (
     <div className="relative flex items-center gap-3">
+      <Mark className={big ? 'size-11' : 'size-9'} />
       <span
-        aria-hidden
-        className={`flex items-center justify-center rounded-xl bg-violet font-pitch font-extrabold text-white italic ${
-          big ? 'size-11 text-2xl' : 'size-9 text-xl'
-        }`}
-      >
-        T
-      </span>
-      <span
-        className={`font-pitch leading-none font-extrabold tracking-[0.02em] italic ${
+        className={`font-pitch leading-none font-black tracking-[0.03em] uppercase ${
           big ? 'text-[2.2rem]' : 'text-[1.9rem]'
         }`}
       >
-        TACT<span className="text-violet">IQ</span>
+        Tact<span className="text-accent">IQ</span>
       </span>
     </div>
   )

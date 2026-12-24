@@ -25,7 +25,7 @@ import { seasonApi } from '@/api/endpoints'
 import { PitchView, TokenFace } from '@/components/PitchView'
 import { Shell } from '@/components/Shell'
 import { EmptyNote, ErrorNote, Spinner } from '@/components/States'
-import { PositionBadge, RatingStar, RoleChip } from '@/components/ui/Badge'
+import { PositionBadge, RoleChip } from '@/components/ui/Badge'
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { FORMATION_SLOTS, fitOf, lineOf, pickForFormation, ratingAs } from '@/lib/formations'
 import { inPitchOrder, moveTo, substitute, swapSpots, type Spots } from '@/lib/lineup'
@@ -357,15 +357,17 @@ export function SquadPage() {
   /**
    * Where the dragged shirt's centre would land, as a spot, or null if it is
    * off the grass. The shirt is drawn centred on its spot, so its centre is
-   * what the manager is aiming with.
+   * what the manager is aiming with. The start is read from the spot itself
+   * rather than from the drag library's measure of the shirt, which can sit
+   * off by the width of the menu beside the page.
    */
-  const landing = (active: Active, delta: { x: number; y: number }): Spot | null => {
+  const landing = (playerId: string, delta: { x: number; y: number }): Spot | null => {
     const pitch = pitchRef.current?.getBoundingClientRect()
-    const start = active.rect.current.initial
-    if (!pitch || !start) return null
+    const from = placed[playerId]
+    if (!pitch || !from) return null
 
-    const x = start.left + start.width / 2 + delta.x
-    const y = start.top + start.height / 2 + delta.y
+    const x = pitch.left + (from.x / 100) * pitch.width + delta.x
+    const y = pitch.bottom - (from.y / 100) * pitch.height + delta.y
     if (x < pitch.left || x > pitch.right || y < pitch.top || y > pitch.bottom) return null
 
     return clampSpot({
@@ -387,7 +389,7 @@ export function SquadPage() {
     if (over.id === PITCH_DROP_ID) {
       if (source.from !== 'starter') return null
 
-      const spot = landing(active, delta)
+      const spot = landing(source.playerId, delta)
       if (!spot) return null
 
       const next = moveTo(placed, source.playerId, spot)
@@ -523,7 +525,7 @@ export function SquadPage() {
                 ? `Oynaya bilməyən oyunçular ilk 11-dədir: ${unavailable.map((p) => p.name).join(', ')}`
                 : undefined)
             }
-            className="rounded-lg bg-violet px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-violet/85 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-[5px] bg-chalk px-5 py-2.5 text-sm font-semibold text-[#0a0e13] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             {save.isPending ? 'Yadda saxlanılır…' : 'Heyəti Yadda Saxla'}
           </button>
@@ -559,7 +561,7 @@ export function SquadPage() {
                 : 'Oyunçunu meydana sürükləyin, ya da basın: eyni mövqedən ən zəifi ilə yer dəyişir.'}
             </p>
 
-            <ul className="scroll-list max-h-[56rem] space-y-0.5 rounded-xl bg-linear-to-b from-[#1a2a44] to-[#0c1524] p-1.5 shadow-lg">
+            <ul className="portal-tile scroll-list max-h-[56rem] space-y-0.5 p-1.5">
               {bench.map((player) => (
                 <li key={player.id}>
                   <BenchRow
@@ -730,12 +732,12 @@ function BenchRow({
             ? `${player.name}, ${swapOutName} əvəzinə girsin`
             : `${player.name} oyuna girsin`
       }
-      className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1 text-left transition-colors ${
+      className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors ${
         drop.isOver && !drag.isDragging
           ? 'bg-white/10 outline-2 outline-white outline-dashed'
           : shown
-            ? 'bg-white/15 outline-2 outline-white/80 outline-solid'
-            : 'hover:bg-white/5'
+            ? 'bg-violet/20 outline-1 outline-violet/60 outline-solid'
+            : 'hover:bg-white/[0.05]'
       } ${
         !player.isAvailable
           ? 'cursor-not-allowed opacity-40'
@@ -744,18 +746,29 @@ function BenchRow({
             : 'cursor-grab active:cursor-grabbing'
       }`}
     >
-      <span className="min-w-0 flex-1 truncate text-right font-pitch text-[1.15rem] leading-tight font-bold tracking-wide text-white uppercase">
-        {player.transferRequested && (
-          <span aria-label="Klubdan getmək istəyir" className="mr-1 text-loss">
-            ↗
+      <PlayerAvatar name={player.name} position={player.position} size="sm" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[0.82rem] font-semibold">
+          {player.transferRequested && (
+            <span aria-label="Klubdan getmək istəyir" className="mr-1 text-loss">
+              ↗
+            </span>
+          )}
+          {player.name}
+        </span>
+        <span className="mt-0.5 flex items-center gap-1.5">
+          <RoleChip role={player.role} />
+          <span className="h-1 w-10 overflow-hidden rounded-full bg-bg" title={`Kondisiya ${player.condition}%`}>
+            <span
+              className={`block h-full rounded-full ${
+                player.condition >= 80 ? 'bg-win' : player.condition >= 55 ? 'bg-draw' : 'bg-loss'
+              }`}
+              style={{ width: `${player.condition}%` }}
+            />
           </span>
-        )}
-        {player.name}
+        </span>
       </span>
-      <span className="flex w-12 shrink-0 flex-col items-start">
-        <RatingStar overall={player.overall} condition={player.condition} />
-        <RoleChip role={player.role} />
-      </span>
+      <span className="rating-chip">{player.overall}</span>
     </button>
   )
 }
@@ -784,7 +797,7 @@ function CaptainPanel({
       <div className="flex items-center justify-between gap-3">
         <h3 className="card-title">Kapitan</h3>
         {isCaptain ? (
-          <span className="rounded-md bg-violet px-2 py-0.5 text-xs font-semibold text-white">Kapitan</span>
+          <span className="rounded-md bg-chalk px-2 py-0.5 text-xs font-semibold text-[#0a0e13]">Kapitan</span>
         ) : (
           <button
             type="button"
@@ -879,7 +892,7 @@ function PlayerDetail({ player, playedRole }: { player: Player; playedRole: Play
         </div>
 
         <div className="shrink-0 text-right">
-          <div className="text-3xl leading-none font-black">
+          <div className="text-3xl leading-none font-pitch font-black">
             {away === null ? player.overall : ratingAs(player, away)}
           </div>
           <div className="text-[0.6rem] tracking-wide text-muted uppercase">

@@ -35,7 +35,7 @@ export function LeaguesPage() {
           to="/seasons/new"
           aria-label="Yeni mövsüm"
           title="Yeni mövsüm"
-          className="flex size-9 items-center justify-center rounded-lg bg-violet text-xl leading-none font-bold text-white transition-colors hover:bg-violet/85"
+          className="flex size-9 items-center justify-center rounded-[5px] bg-chalk text-xl leading-none font-bold text-[#0a0e13] transition-colors hover:bg-white"
         >
           +
         </Link>
