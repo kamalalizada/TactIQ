@@ -97,6 +97,12 @@ public class Season
     public string? BudgetHistoryJson { get; set; }
 
     /// <summary>
+    /// Players at other clubs the manager is keeping an eye on, as a JSON
+    /// list of ids. See <c>Shortlist</c>. Kept across the years of the save.
+    /// </summary>
+    public string? ShortlistJson { get; set; }
+
+    /// <summary>
     /// The last match the manager faced the press about. He may speak once
     /// after each of his club's matches, and only about the latest.
     /// </summary>

@@ -44,7 +44,9 @@ public record MarketPlayerDto(
     /// <summary>True when the ratings shown are an estimate, not a scout's report.</summary>
     bool IsEstimate = false,
     /// <summary>The week a scout's report on him is due, while it is on its way.</summary>
-    int? ScoutDueWeek = null);
+    int? ScoutDueWeek = null,
+    /// <summary>True when he is on the manager's watch list.</summary>
+    bool IsShortlisted = false);
 
 /// <summary>A bid, as either side of it sees it.</summary>
 public record TransferOfferDto(
@@ -93,4 +95,6 @@ public record MarketQuery(
     int? MaxAge = null,
     decimal? MaxPrice = null,
     string? Search = null,
-    int Take = 50);
+    int Take = 50,
+    /// <summary>Only the players on the manager's watch list.</summary>
+    bool ShortlistOnly = false);

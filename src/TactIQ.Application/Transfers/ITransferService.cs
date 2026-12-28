@@ -10,6 +10,13 @@ public interface ITransferService
     Task<IReadOnlyList<MarketPlayerDto>> SearchMarketAsync(
         string userId, Guid seasonId, MarketQuery query, CancellationToken ct = default);
 
+    /// <summary>The ids of the players on the manager's watch list.</summary>
+    Task<IReadOnlyList<Guid>> GetShortlistAsync(string userId, Guid seasonId, CancellationToken ct = default);
+
+    /// <summary>Puts a player on the watch list or takes him off; returns the list as it now stands.</summary>
+    Task<IReadOnlyList<Guid>> SetShortlistedAsync(
+        string userId, Guid seasonId, Guid playerId, bool shortlisted, CancellationToken ct = default);
+
     /// <summary>Every bid the managed club has made or received this season.</summary>
     Task<IReadOnlyList<TransferOfferDto>> GetOffersAsync(
         string userId, Guid seasonId, CancellationToken ct = default);

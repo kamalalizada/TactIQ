@@ -507,6 +507,14 @@ export interface LiveState {
   halfTimeTalk?: TalkTone | null
   /** What it did for the second half, in per cent. */
   halfTimeTalkPercent?: number | null
+  homeTeamLogoUrl?: string | null
+  awayTeamLogoUrl?: string | null
+}
+
+/** A match as the live page first sees it: the save it belongs to, who plays, whether it is over. */
+export interface MatchHeader {
+  seasonId: string
+  match: Match
 }
 
 /** Mirrors Simulation/HalfTimeTalk.cs. Not stored. */
@@ -831,6 +839,8 @@ export interface MarketPlayer {
   isEstimate?: boolean
   /** The week a scout's report on him is due, while it is on its way. */
   scoutDueWeek?: number | null
+  /** True when he is on the manager's watch list. */
+  isShortlisted?: boolean
 }
 
 /** A scout's report, done or on its way. */
@@ -923,6 +933,8 @@ export interface MarketQuery {
   maxPrice?: number
   search?: string
   take?: number
+  /** Only the players on the manager's watch list. */
+  shortlisted?: boolean
 }
 
 /** How one competition finished in one year of a career. */

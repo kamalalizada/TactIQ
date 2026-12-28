@@ -2,16 +2,22 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TactIQ.Application.Live;
+using TactIQ.Application.Matches;
 
 namespace TactIQ.API.Controllers;
 
 [ApiController]
 [Authorize]
 [Route("api/matches")]
-public class MatchesController(ILiveMatchService live) : ControllerBase
+public class MatchesController(ILiveMatchService live, IMatchDetailService details) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)
                              ?? throw new InvalidOperationException("Authenticated user has no id claim.");
+
+    /// <summary>Who plays, in which save, and whether it is over: what the live page needs before kick-off.</summary>
+    [HttpGet("{matchId:guid}")]
+    public async Task<ActionResult<MatchHeaderDto>> Header(Guid matchId, CancellationToken ct) =>
+        Ok(await details.GetHeaderAsync(UserId, matchId, ct));
 
     /// <summary>Kicks off the manager's own match as a live, ticking session.</summary>
     [HttpPost("{matchId:guid}/start-live")]

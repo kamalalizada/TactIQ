@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
-import { clubApi, seasonApi } from '@/api/endpoints'
+import { clubApi, domesticCupApi, seasonApi } from '@/api/endpoints'
 
 import {
   DashboardHeader,
+  DomesticCupCard,
   FixturesCard,
   KnockoutMini,
   LeadersCard,
@@ -74,6 +75,12 @@ export function DashboardPage() {
     queryKey: ['team-matches', seasonId, userTeam?.id, week],
     queryFn: () => seasonApi.teamMatches(seasonId, userTeam!.id),
     enabled: Boolean(userTeam),
+  })
+
+  // The country cups, played inside the season; a save from before them has none.
+  const cups = useQuery({
+    queryKey: ['cups', seasonId, week],
+    queryFn: () => domesticCupApi.list(seasonId),
   })
 
   // The board's goal and confidence, from the same office the club page reads.
@@ -215,7 +222,12 @@ export function DashboardPage() {
               <div className="grid grid-cols-1 gap-x-8 gap-y-10 md:grid-cols-2 2xl:grid-cols-4">
                 <ClubCard team={userTeam} seasonId={seasonId} />
                 <TeamStatTile row={userStandingsRow} />
-                <PlayerStatTile statistics={statistics.data} teamId={userTeam.id} seasonId={seasonId} />
+                <PlayerStatTile
+                  statistics={statistics.data}
+                  teamId={userTeam.id}
+                  seasonId={seasonId}
+                  players={userTeam.players}
+                />
                 {office.data?.board && <BoardTile board={office.data.board} seasonId={seasonId} />}
               </div>
 
@@ -237,7 +249,11 @@ export function DashboardPage() {
             />
             <div className="space-y-6">
               <LeadersCard statistics={statistics.data} seasonId={seasonId} crestFor={crestFor} />
-              <KnockoutMini bracket={cup.data} seasonId={seasonId} seasonFinished={data.isFinished} />
+              {cups.data && cups.data.length > 0 ? (
+                <DomesticCupCard cups={cups.data} seasonId={seasonId} userTeamId={data.userTeamId} />
+              ) : (
+                <KnockoutMini bracket={cup.data} seasonId={seasonId} seasonFinished={data.isFinished} />
+              )}
             </div>
           </div>
         </div>

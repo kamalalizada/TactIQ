@@ -80,6 +80,23 @@ export function TransferMarketPage() {
     onError: (error) => setLoanResult({ agreed: false, message: (error as Error).message }),
   })
 
+  const shortlist = useQuery({
+    queryKey: ['shortlist', seasonId],
+    queryFn: () => transferApi.shortlist(seasonId),
+  })
+  const [watchError, setWatchError] = useState<string | null>(null)
+
+  const watch = useMutation({
+    mutationFn: ({ playerId, on }: { playerId: string; on: boolean }) =>
+      transferApi.setShortlisted(seasonId, playerId, on),
+    onSuccess: (ids) => {
+      setWatchError(null)
+      queryClient.setQueryData(['shortlist', seasonId], ids)
+      queryClient.invalidateQueries({ queryKey: ['transfer-market', seasonId] })
+    },
+    onError: (error) => setWatchError((error as Error).message),
+  })
+
   const [scoutError, setScoutError] = useState<string | null>(null)
 
   const scout = useMutation({
@@ -136,6 +153,9 @@ export function TransferMarketPage() {
 
       {outcome && <OfferOutcome offer={outcome} onDismiss={() => setOutcome(null)} />}
       {loanResult && <LoanOutcome result={loanResult} onDismiss={() => setLoanResult(null)} />}
+      {watchError && (
+        <LoanOutcome result={{ agreed: false, message: watchError }} onDismiss={() => setWatchError(null)} />
+      )}
       {scoutError && (
         <LoanOutcome result={{ agreed: false, message: scoutError }} onDismiss={() => setScoutError(null)} />
       )}
@@ -158,6 +178,22 @@ export function TransferMarketPage() {
               {option.label}
             </button>
           ))}
+          <button
+            type="button"
+            aria-pressed={Boolean(filters.shortlisted)}
+            onClick={() => apply({ shortlisted: filters.shortlisted ? undefined : true })}
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+              filters.shortlisted
+                ? 'border-violet bg-violet/15 text-ink'
+                : 'border-line text-muted hover:text-ink'
+            }`}
+          >
+            <Star filled={Boolean(filters.shortlisted)} />
+            İzlədiklərim
+            {(shortlist.data?.length ?? 0) > 0 && (
+              <span className="font-mono text-xs text-muted">{shortlist.data!.length}</span>
+            )}
+          </button>
         </div>
 
         <form
@@ -205,7 +241,11 @@ export function TransferMarketPage() {
       {market.isError && <ErrorNote error={market.error} />}
 
       {market.data?.length === 0 && (
-        <EmptyNote>Bu şərtlərə uyğun oyunçu tapılmadı.</EmptyNote>
+        <EmptyNote>
+          {filters.shortlisted
+            ? 'İzləmə siyahınızda bu şərtlərə uyğun oyunçu yoxdur. Oyunçunun kartındakı ulduzla onu siyahıya əlavə edin.'
+            : 'Bu şərtlərə uyğun oyunçu tapılmadı.'}
+        </EmptyNote>
       )}
 
       {market.data && market.data.length > 0 && (
@@ -221,6 +261,8 @@ export function TransferMarketPage() {
                 onScout={() => scout.mutate(player.id)}
                 scouting={scout.isPending && scout.variables === player.id}
                 onCompare={() => setComparing(player)}
+                onWatch={() => watch.mutate({ playerId: player.id, on: !player.isShortlisted })}
+                watching={watch.isPending && watch.variables?.playerId === player.id}
               />
             </li>
           ))}
@@ -250,6 +292,8 @@ function MarketCard({
   onScout,
   scouting,
   onCompare,
+  onWatch,
+  watching,
 }: {
   player: MarketPlayer
   canBid: boolean
@@ -259,6 +303,8 @@ function MarketCard({
   onScout: () => void
   scouting: boolean
   onCompare: () => void
+  onWatch: () => void
+  watching: boolean
 }) {
   // Only a young player can be asked for on loan; his club answers when asked.
   const canBorrow = canBid && player.loanBlock === null
@@ -298,6 +344,20 @@ function MarketCard({
             Heyətimlə müqayisə et
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={onWatch}
+          disabled={watching}
+          aria-pressed={Boolean(player.isShortlisted)}
+          aria-label={player.isShortlisted ? 'İzləmə siyahısından çıxar' : 'İzləmə siyahısına əlavə et'}
+          title={player.isShortlisted ? 'İzləmə siyahısından çıxar' : 'İzləmə siyahısına əlavə et'}
+          className={`shrink-0 rounded-[4px] p-1 transition-colors disabled:opacity-50 ${
+            player.isShortlisted ? 'text-draw' : 'text-muted hover:text-ink'
+          }`}
+        >
+          <Star filled={Boolean(player.isShortlisted)} />
+        </button>
 
         <div className="shrink-0 text-right">
           <div className="text-2xl leading-none font-pitch font-black" title={player.isEstimate ? ESTIMATE_NOTE : undefined}>
@@ -418,5 +478,22 @@ function NumberFilter({
         className="w-24 rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-violet"
       />
     </label>
+  )
+}
+
+/** The watch-list mark: hollow until the player is on the list. */
+function Star({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      className="size-4"
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    >
+      <path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z" />
+    </svg>
   )
 }

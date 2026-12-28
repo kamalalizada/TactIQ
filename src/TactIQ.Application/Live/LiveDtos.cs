@@ -102,7 +102,9 @@ public record LiveStateDto(
     /// <summary>The talk given at half-time, once it has been.</summary>
     TalkTone? HalfTimeTalk = null,
     /// <summary>What it did for the second half, in per cent.</summary>
-    int? HalfTimeTalkPercent = null);
+    int? HalfTimeTalkPercent = null,
+    string? HomeTeamLogoUrl = null,
+    string? AwayTeamLogoUrl = null);
 
 /// <summary>A player on the pitch as the live view draws him.</summary>
 public record PitchPlayerDto(Guid Id, string Name, int ShirtNumber, PlayerRole PlayedRole);

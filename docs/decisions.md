@@ -1195,3 +1195,20 @@ Kamal tam yeni, "AI kimi görünməyən", premium futbol menecer oyunu görünü
 - **Futbol elementləri.** Növbəti matç qaranlıq meydança üzərində matç günü qrafikası kimidir (biçmə zolaqları, mərkəz dairəsi, iki klub üz-üzə, "VS"). Formada olan oyunçu reytinqi küncdə olan oyunçu kartıdır. Meydançalar (heyət, canlı matç, taktika) parlaq yaşıldan tünd, zolaqlı çəmənə keçdi. Hər yarışın öz rəng nişanı var (ÇL göy, AL narıncı, KL yaşıl, kubok qırmızı).
 - **Fotosuz oyunçular.** Kiçik ölçüdə baş hərflər mövqe rəngli dairədə, böyük ölçüdə mövqe rəngli silueti olan portret çərçivəsi. `PlayerAvatar` artıq `photoUrl` qəbul edir: foto əlavə olunanda hər yerdə avtomatik görünəcək, açılmasa çəkiliyə qayıdacaq. Loqosu olmayan klub üçün gerb dairə yox, qalxan formasındadır.
 - **Toxuma.** Fonun üstündə çox zəif dən (noise) var ki, böyük qaranlıq sahələr boş ekran kimi görünməsin.
+
+## Q29 — İstifadəçi kimi oynayanda çatışanlar (2026-12-24)
+
+Yeni hesab açıb Napoli ilə menecer rejimində bir neçə həftə oynadım: canlı matç, həftələr, transfer bazarı, klub səhifəsi. Gördüklərimə görə dörd iş əlavə etdim.
+
+- **Matçdan əvvəlki ekran.** "Matçı oyna" əvvəllər yalnız "Başlamağa hazırsınız" yazısı və bir düymə açırdı: kiminlə, harada oynadığım görünmürdü. İndi orada bunlar var: yarış, həftə, gün, iki klubun gerbi; menecerin ilk 11-i, hər oyunçunun kondisiyası; zədəli və cəzalılar; iki klubun son beş nəticəsi; skautun rəqib haqqında qeydləri. Başlanğıc oyun tərzi (müdafiə/balanslı/hücum) və sürət də burada seçilir. Əvvəllər həmişə "Balanslı, 1x" başlayırdı.
+  - İlk 11-də zədəli və ya cəzalı oyunçu varsa, qırmızı xəbərdarlıq çıxır. Kondisiyası 75%-dən aşağı olan oyunçu da adı ilə göstərilir.
+  - Skautun hesabatı növbəti matç üçündür. Açılan matç başqadırsa, rəqib bölməsində yalnız forma görünür.
+- **Oynanmış matça qayıdanda** canlı səhifə artıq "Matçı başlat" göstərmir, matçın hesabatına keçir. Əvvəllər brauzer matçın ortasında bağlananda server matçı sona qədər oynayırdı. Qayıdan menecer isə yenə başlat düyməsini görürdü və basanda "artıq oynanılıb" xətası alırdı. Bunun üçün `GET /api/matches/{id}` əlavə olundu: hansı mövsüm, kim oynayır, matç bitibmi.
+- **Canlı matçda "Meydandakılar" paneli.** Taktikanın altında menecerin meydandakı oyunçuları görünür: oynadığı rol, qalan gücü (60%-dən aşağı qırmızıdır), sarı vərəqəsi. Zədələnən və qovulanlar ayrıca göstərilir. Əvəzetmə düyməsi də buradadır. Əvvəllər kimin yorulduğunu yalnız əvəzetmə pəncərəsini açanda görmək olurdu.
+- **Transfer bazarında izləmə siyahısı.** Hər oyunçu kartında ulduz var, "İzlədiklərim" düyməsi yalnız onları göstərir. Siyahı serverdə, mövsümdə saxlanır (`Season.ShortlistJson`, `Transfers/Shortlist.cs`): hər cihazda eynidir və illər boyu qalır. Ən çox 30 oyunçu, öz oyunçun olmaz. Oyunda heç nəyi dəyişmir, yalnız menecerin qeydidir.
+
+Kiçik düzəlişlər:
+- **İdarə panelindəki kubok kartı** "Kubok mövsüm bitəndən sonra başlayır" yazırdı. Halbuki kuboklar indi mövsüm içində oynanır. Ölkə kuboku olan mövsümdə kart menecerin kubokunu göstərir: növbəti tur, həftə və rəqib, ya da necə çıxdığı və ya kim qazandığı. Köhnə formatlı mövsümdə köhnə kart qalır.
+- **"Oyunçu" kartı** liqanın bombardir siyahısından oxuyur. Klubun heç bir oyunçusu o siyahıda olmayanda kart matçlardan sonra da "Hələ statistika yoxdur" yazırdı. İndi belə halda klubun ən çox oynayan oyunçusunu göstərir.
+- **Canlı matçın tablosunda** klubların gerbi görünür (əvvəllər baş hərfli qalxan idi).
+- **Canlı matçın qeydinə yazılan düzülüş.** Səhifə həmişə "4-4-2" göndərirdi və matçın qeydinə (`TeamTactics`) bu yazılırdı. Mühərrik isə klubun öz düzülüşünü oynadırdı. İndi qeydə klubun öz düzülüşü yazılır.

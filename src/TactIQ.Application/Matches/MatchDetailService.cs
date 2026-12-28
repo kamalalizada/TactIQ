@@ -42,13 +42,42 @@ public record MatchDetailDto(
     IReadOnlyList<PlayerMatchRowDto> AwayPlayers,
     Guid? PlayerOfTheMatchId);
 
+/// <summary>
+/// A match as the live page first sees it, knowing only the match: which save
+/// it belongs to, who plays, and whether it is already over.
+/// </summary>
+public record MatchHeaderDto(Guid SeasonId, MatchDto Match);
+
 public interface IMatchDetailService
 {
     Task<MatchDetailDto> GetAsync(string userId, Guid seasonId, Guid matchId, CancellationToken ct);
+
+    Task<MatchHeaderDto> GetHeaderAsync(string userId, Guid matchId, CancellationToken ct);
 }
 
 public class MatchDetailService(IAppDbContext db) : IMatchDetailService
 {
+    public async Task<MatchHeaderDto> GetHeaderAsync(string userId, Guid matchId, CancellationToken ct)
+    {
+        var match = await db.Matches
+            .AsNoTracking()
+            .Include(m => m.Competition)
+            .Include(m => m.HomeTeam)
+            .Include(m => m.AwayTeam)
+            .FirstOrDefaultAsync(m => m.Id == matchId, ct)
+            ?? throw new KeyNotFoundException("Matç tapılmadı.");
+
+        var season = await db.Seasons.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == match.Competition.SeasonId, ct);
+
+        // Another manager's match is no more found than one that does not exist.
+        if (season is null || season.UserId != userId)
+            throw new KeyNotFoundException("Matç tapılmadı.");
+
+        // The timeline belongs to the match page; the header carries none.
+        return new MatchHeaderDto(season.Id, match.ToDto(season.UserTeamId) with { Events = [] });
+    }
+
     public async Task<MatchDetailDto> GetAsync(string userId, Guid seasonId, Guid matchId, CancellationToken ct)
     {
         var season = await db.Seasons.AsNoTracking().FirstOrDefaultAsync(s => s.Id == seasonId, ct);

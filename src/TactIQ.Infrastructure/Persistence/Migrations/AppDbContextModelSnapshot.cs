@@ -673,6 +673,9 @@ namespace TactIQ.Infrastructure.Persistence.Migrations
                     b.Property<string>("SackedBy")
                         .HasColumnType("text");
 
+                    b.Property<string>("ShortlistJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("UserId")
                         .IsRequired()
                         .HasMaxLength(450)

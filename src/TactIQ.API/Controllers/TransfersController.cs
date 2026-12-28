@@ -32,12 +32,28 @@ public class TransfersController(ITransferService transfers) : ControllerBase
         [FromQuery] decimal? maxPrice,
         [FromQuery] string? search,
         [FromQuery] int take = 50,
+        [FromQuery] bool shortlisted = false,
         CancellationToken ct = default) =>
         Ok(await transfers.SearchMarketAsync(
             UserId,
             seasonId,
-            new MarketQuery(position, minOverall, maxAge, maxPrice, search, take),
+            new MarketQuery(position, minOverall, maxAge, maxPrice, search, take, shortlisted),
             ct));
+
+    /// <summary>The ids of the players on the manager's watch list.</summary>
+    [HttpGet("shortlist")]
+    public async Task<ActionResult<IReadOnlyList<Guid>>> Shortlist(Guid seasonId, CancellationToken ct) =>
+        Ok(await transfers.GetShortlistAsync(UserId, seasonId, ct));
+
+    /// <summary>Puts a player on the watch list.</summary>
+    [HttpPut("shortlist/{playerId:guid}")]
+    public async Task<ActionResult<IReadOnlyList<Guid>>> Watch(Guid seasonId, Guid playerId, CancellationToken ct) =>
+        Ok(await transfers.SetShortlistedAsync(UserId, seasonId, playerId, true, ct));
+
+    /// <summary>Takes a player off the watch list.</summary>
+    [HttpDelete("shortlist/{playerId:guid}")]
+    public async Task<ActionResult<IReadOnlyList<Guid>>> Unwatch(Guid seasonId, Guid playerId, CancellationToken ct) =>
+        Ok(await transfers.SetShortlistedAsync(UserId, seasonId, playerId, false, ct));
 
     /// <summary>Bids the managed club has made and received.</summary>
     [HttpGet("offers")]

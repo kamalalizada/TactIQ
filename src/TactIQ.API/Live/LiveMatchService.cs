@@ -72,8 +72,13 @@ public class LiveMatchService(
         if (earlierMatchWaiting)
             throw new InvalidOperationException("Əvvəlcə bu həftənin daha erkən matçını oynayın.");
 
+        // The engine fields the club's own shape, so that is the one the
+        // match's record names, whatever the page sent.
+        var userTeam = match.HomeTeamId == userTeamId ? match.HomeTeam : match.AwayTeam;
+        var formation = string.IsNullOrWhiteSpace(userTeam.Formation) ? request.Formation : userTeam.Formation;
+
         var session = new LiveMatchSession(
-            match, userTeamId, request.Style, request.Formation, request.SpeedMultiplier, matchEngine);
+            match, userTeamId, request.Style, formation, request.SpeedMultiplier, matchEngine);
 
         lock (StartGate)
         {

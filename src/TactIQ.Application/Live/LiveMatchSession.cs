@@ -373,7 +373,9 @@ public class LiveMatchSession
                         .ToList()
                     : [],
                 _talk,
-                _talkPercent);
+                _talkPercent,
+                HomeTeam.LogoUrl,
+                AwayTeam.LogoUrl);
         }
     }
 }

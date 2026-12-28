@@ -39,6 +39,10 @@ public class TransferService(IAppDbContext db) : ITransferService
             .Include(p => p.Team)
             .Where(p => p.Team.SeasonId == seasonId && p.TeamId != club.Id);
 
+        var shortlist = Shortlist.Read(season).ToHashSet();
+        if (query.ShortlistOnly)
+            players = players.Where(p => shortlist.Contains(p.Id));
+
         if (query.Position is { } position)
             players = players.Where(p => p.Position == position);
 
@@ -101,12 +105,49 @@ public class TransferService(IAppDbContext db) : ITransferService
         var lens = await ScoutingLens.ForAsync(db, season, ct);
 
         return found
-            .Select(p => ToMarketDto(p, club, bidOn.Contains(p.Id), squads, lens))
+            .Select(p => ToMarketDto(p, club, bidOn.Contains(p.Id), squads, lens) with
+            {
+                IsShortlisted = shortlist.Contains(p.Id)
+            })
             .Where(dto => query.MaxPrice is not { } maxPrice || dto.Value <= maxPrice)
             .Where(dto => query.MinOverall is not { } least || dto.Overall >= least)
             .OrderByDescending(dto => dto.Overall)
             .Take(take)
             .ToList();
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetShortlistAsync(
+        string userId, Guid seasonId, CancellationToken ct = default)
+    {
+        var season = await OwnedSeasonAsync(userId, seasonId, tracked: false, ct);
+        return Shortlist.Read(season);
+    }
+
+    public async Task<IReadOnlyList<Guid>> SetShortlistedAsync(
+        string userId, Guid seasonId, Guid playerId, bool shortlisted, CancellationToken ct = default)
+    {
+        var season = await OwnedSeasonAsync(userId, seasonId, tracked: true, ct);
+
+        if (shortlisted)
+        {
+            var club = await ManagedClubAsync(season, tracked: false, ct);
+            var player = await db.Players.AsNoTracking()
+                .Include(p => p.Team)
+                .FirstOrDefaultAsync(p => p.Id == playerId && p.Team.SeasonId == seasonId, ct)
+                ?? throw new KeyNotFoundException("Oyunçu tapılmadı.");
+
+            if (player.TeamId == club.Id)
+                throw new InvalidOperationException("Öz oyunçunuzu izləmə siyahısına əlavə etmək olmaz.");
+
+            Shortlist.Add(season, playerId);
+        }
+        else
+        {
+            Shortlist.Remove(season, playerId);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return Shortlist.Read(season);
     }
 
     public async Task<IReadOnlyList<TransferOfferDto>> GetOffersAsync(

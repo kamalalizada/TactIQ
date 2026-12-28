@@ -1,10 +1,12 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 
-import { competitionApi, matchApi } from '@/api/endpoints'
+import { competitionApi, matchApi, opponentApi, seasonApi } from '@/api/endpoints'
 import { EventFeed } from '@/components/EventFeed'
 import { GoalToast } from '@/components/GoalToast'
+import { LivePlayersPanel } from '@/components/LivePlayersPanel'
+import { PreMatchPanel, type KickOffChoice } from '@/components/PreMatchPanel'
 import { LaneDuelPanel, MatchStatsPanel } from '@/components/MatchStatsPanel'
 import { LivePitch } from '@/components/LivePitch'
 import { Shell } from '@/components/Shell'
@@ -15,7 +17,6 @@ import { TeamCrest } from '@/components/ui/TeamCrest'
 import { useLiveMatch } from '@/lib/useLiveMatch'
 import {
   LiveMatchStatus,
-  TacticalStyle,
   type LiveState,
   type TacticsUpdateRequest,
   type TalkTone,
@@ -34,14 +35,47 @@ export function LiveMatchPage() {
   const [kickedOff, setKickedOff] = useState(false)
   const [subOpen, setSubOpen] = useState(false)
 
+  // Before kick-off the page knows only the match: the header names the save,
+  // the clubs and whether it is already over.
+  const header = useQuery({
+    queryKey: ['match-header', matchId],
+    queryFn: () => matchApi.header(matchId),
+    enabled: Boolean(matchId),
+  })
+  const seasonId = header.data?.seasonId ?? ''
+  const preview = !state && !kickedOff && Boolean(header.data) && !header.data?.match.isPlayed
+
+  const season = useQuery({
+    queryKey: ['season', seasonId],
+    queryFn: () => seasonApi.get(seasonId),
+    enabled: preview,
+  })
+  const teams = useQuery({
+    queryKey: ['teams', seasonId],
+    queryFn: () => seasonApi.teams(seasonId),
+    enabled: preview,
+  })
+  const ownId = season.data?.userTeamId ?? ''
+  const ownMatches = useQuery({
+    queryKey: ['team-matches', seasonId, ownId],
+    queryFn: () => seasonApi.teamMatches(seasonId, ownId),
+    enabled: preview && Boolean(ownId),
+  })
+  const report = useQuery({
+    queryKey: ['opponent', seasonId],
+    queryFn: () => opponentApi.next(seasonId),
+    enabled: preview,
+  })
+
   const start = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (choice: KickOffChoice) => {
       // Join the hub group first, or the opening minutes arrive before we listen.
       await ready()
+      // The server fields the club's own shape whatever is sent here.
       return matchApi.startLive(matchId, {
-        style: TacticalStyle.Balanced,
+        style: choice.style,
         formation: '4-4-2',
-        speedMultiplier: 1,
+        speedMultiplier: choice.speedMultiplier,
       })
     },
     onSuccess: (next) => {
@@ -110,9 +144,46 @@ export function LiveMatchPage() {
   }, [isFinished, competitionId, roundSettled, queryClient])
 
   if (!state && !start.isPending && !kickedOff) {
+    // A match already played has its report, not a kick-off.
+    if (header.data?.match.isPlayed) {
+      return <Navigate to={`/seasons/${header.data.seasonId}/matches/${matchId}`} replace />
+    }
+
+    if (header.isError) {
+      return (
+        <Shell>
+          <ErrorNote error={header.error} />
+        </Shell>
+      )
+    }
+
+    if (!header.data || season.isPending || teams.isPending) {
+      return (
+        <Shell>
+          <Spinner />
+        </Shell>
+      )
+    }
+
+    const match = header.data.match
+    const own = teams.data?.find((team) => team.id === ownId)
+    const ownRecent = (ownMatches.data ?? [])
+      .filter((m) => m.isPlayed)
+      .sort((a, b) => b.weekNumber - a.weekNumber || b.day - a.day)
+      .map((m) => outcomeFor(m.homeTeamId === ownId, m.homeGoals, m.awayGoals))
+
     return (
       <Shell>
-        <KickOff onStart={() => start.mutate()} pending={start.isPending} error={start.error} />
+        <PreMatchPanel
+          match={match}
+          seasonId={header.data.seasonId}
+          own={own}
+          ownRecent={ownRecent}
+          report={report.data?.matchId === matchId ? report.data : undefined}
+          pending={start.isPending}
+          error={start.error}
+          onStart={(choice) => start.mutate(choice)}
+        />
       </Shell>
     )
   }
@@ -206,7 +277,8 @@ export function LiveMatchPage() {
           <EventFeed events={state.events} homeTeamId={state.homeTeamId} newestFirst />
         </section>
 
-        <aside className="rounded-lg border border-line bg-panel p-4">
+        <aside className="space-y-5">
+          <div className="rounded-lg border border-line bg-panel p-4">
           <h3 className="mb-4 card-title">Taktika</h3>
 
           <TacticsPanel
@@ -227,6 +299,13 @@ export function LiveMatchPage() {
               <ErrorNote error={tactics.error} />
             </div>
           )}
+          </div>
+
+          <LivePlayersPanel
+            squad={state.squad}
+            canSubstitute={!isFinished && state.substitutionsRemaining > 0}
+            onSubstitute={() => setSubOpen(true)}
+          />
         </aside>
       </div>
 
@@ -290,39 +369,13 @@ function talkTone(percent: number): string {
   return percent > 0 ? 'text-win' : percent < 0 ? 'text-loss' : 'text-muted'
 }
 
-function KickOff({
-  onStart,
-  pending,
-  error,
-}: {
-  onStart: () => void
-  pending: boolean
-  error: unknown
-}) {
-  return (
-    <div className="mx-auto max-w-md">
-      <div className="card space-y-4 text-center">
-        <h2 className="text-xl font-bold">Başlamağa hazırsınız</h2>
-        <p className="text-sm text-muted">
-          Matç dəqiqə-dəqiqə oynanılır. İstənilən an taktikanı dəyişə, oyunçu əvəz edə və sürəti
-          tənzimləyə bilərsiniz. Rəqibin skamyasını kompüter idarə edir.
-        </p>
-        {error ? <ErrorNote error={error} /> : null}
-        <button type="button" className="btn-primary w-full" onClick={onStart} disabled={pending}>
-          {pending ? 'Başlayır…' : 'Matçı başlat'}
-        </button>
-      </div>
-    </div>
-  )
-}
-
 function Scoreboard({ state, connected }: { state: LiveState; connected: boolean }) {
   const finished = state.status === LiveMatchStatus.Finished
 
   return (
     <div className="rounded-lg border border-line bg-panel px-5 py-4">
       <div className="flex items-center justify-between gap-4">
-        <TeamSide name={state.homeTeamName} align="left" />
+        <TeamSide name={state.homeTeamName} logoUrl={state.homeTeamLogoUrl} align="left" />
 
         <div className="shrink-0 text-center">
           <div className="text-3xl font-pitch font-black sm:text-4xl">
@@ -335,7 +388,7 @@ function Scoreboard({ state, connected }: { state: LiveState; connected: boolean
           </div>
         </div>
 
-        <TeamSide name={state.awayTeamName} align="right" />
+        <TeamSide name={state.awayTeamName} logoUrl={state.awayTeamLogoUrl} align="right" />
       </div>
 
       <div className="mt-3 flex items-center gap-3">
@@ -357,15 +410,30 @@ function Scoreboard({ state, connected }: { state: LiveState; connected: boolean
   )
 }
 
-function TeamSide({ name, align }: { name: string; align: 'left' | 'right' }) {
+function TeamSide({
+  name,
+  logoUrl,
+  align,
+}: {
+  name: string
+  logoUrl?: string | null
+  align: 'left' | 'right'
+}) {
   return (
     <div
       className={`flex min-w-0 flex-1 items-center gap-2.5 ${
         align === 'right' ? 'flex-row-reverse' : ''
       }`}
     >
-      <TeamCrest name={name} size="md" />
+      <TeamCrest name={name} logoUrl={logoUrl} size="md" />
       <span className="truncate font-semibold">{name}</span>
     </div>
   )
+}
+
+/** "W", "D" or "L" for the club whose side is given, by the score. */
+function outcomeFor(home: boolean, homeGoals: number, awayGoals: number): 'W' | 'D' | 'L' {
+  const scored = home ? homeGoals : awayGoals
+  const conceded = home ? awayGoals : homeGoals
+  return scored > conceded ? 'W' : scored < conceded ? 'L' : 'D'
 }

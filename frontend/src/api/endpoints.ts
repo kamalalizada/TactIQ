@@ -1,6 +1,7 @@
 import { api } from './client'
 import type { SetPieceTakers } from '@/components/SetPiecePicker'
 import type {
+  MatchHeader,
   TalkTone,
   SponsorDeal,
   StaffRole,
@@ -230,6 +231,7 @@ export const transferApi = {
     if (query.maxPrice !== undefined) params.set('maxPrice', String(query.maxPrice))
     if (query.search) params.set('search', query.search)
     if (query.take !== undefined) params.set('take', String(query.take))
+    if (query.shortlisted) params.set('shortlisted', 'true')
 
     const search = params.toString()
 
@@ -237,6 +239,16 @@ export const transferApi = {
       `/seasons/${seasonId}/transfers/market${search ? `?${search}` : ''}`,
     )
   },
+
+  /** The ids of the players on the manager's watch list. */
+  shortlist: (seasonId: string) =>
+    api.get<string[]>(`/seasons/${seasonId}/transfers/shortlist`),
+
+  /** Puts a player on the watch list or takes him off; answers with the list as it now stands. */
+  setShortlisted: (seasonId: string, playerId: string, shortlisted: boolean) =>
+    shortlisted
+      ? api.put<string[]>(`/seasons/${seasonId}/transfers/shortlist/${playerId}`)
+      : api.delete<string[]>(`/seasons/${seasonId}/transfers/shortlist/${playerId}`),
 
   /** Bids the managed club has made and received. */
   offers: (seasonId: string) =>
@@ -308,6 +320,8 @@ export const careerApi = {
 }
 
 export const matchApi = {
+  /** Who plays, in which save, and whether it is over. */
+  header: (matchId: string) => api.get<MatchHeader>(`/matches/${matchId}`),
   startLive: (matchId: string, request: StartLiveRequest) =>
     api.post<LiveState>(`/matches/${matchId}/start-live`, request),
   state: (matchId: string) => api.get<LiveState>(`/matches/${matchId}/live`),

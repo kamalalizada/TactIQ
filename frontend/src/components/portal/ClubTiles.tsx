@@ -313,23 +313,45 @@ export function TeamStatTile({ row }: { row: StandingsRow | undefined }) {
   )
 }
 
-/** The club's best scorer, or failing goals its best-rated man. */
+/**
+ * The club's best scorer, or failing goals its best-rated man. Both come from
+ * the league's charts, which list only the leaders; a club with no one on
+ * them is shown the man it has used most instead, so the tile is not empty
+ * once matches have been played.
+ */
 export function PlayerStatTile({
   statistics,
   teamId,
   seasonId,
+  players,
 }: {
   statistics: LeagueStatistics | undefined
   teamId: string
   seasonId: string
+  players: Player[]
 }) {
   const scorer = statistics?.topScorers.find((row) => row.teamId === teamId)
   const rated = statistics?.topRated.find((row) => row.teamId === teamId)
   const shown = scorer ?? rated
+  const regular = [...players]
+    .filter((player) => (player.seasonAppearances ?? 0) > 0)
+    .sort((a, b) => (b.seasonAppearances ?? 0) - (a.seasonAppearances ?? 0) || b.overall - a.overall)[0]
 
   return (
     <Tile title="Oyunçu" to={`/seasons/${seasonId}/statistics`}>
-      {shown ? (
+      {!shown && regular ? (
+        <Link to={`/seasons/${seasonId}/players/${regular.id}`} className="block">
+          <div className="flex items-center gap-2">
+            <PlayerAvatar name={regular.name} position={regular.position} size="sm" />
+            <p className="min-w-0 truncate text-sm font-semibold">{regular.name}</p>
+          </div>
+          <p className="mt-3 text-xs text-muted">Ən çox oynayan</p>
+          <p className="font-pitch text-4xl leading-none font-bold">
+            {regular.seasonAppearances}
+            <span className="ml-1 text-base text-muted">matç</span>
+          </p>
+        </Link>
+      ) : shown ? (
         <Link to={`/seasons/${seasonId}/players/${shown.playerId}`} className="block">
           <div className="flex items-center gap-2">
             <PlayerAvatar name={shown.playerName} position={shown.position} size="sm" />
