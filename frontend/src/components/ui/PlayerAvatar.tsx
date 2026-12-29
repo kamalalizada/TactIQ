@@ -39,6 +39,7 @@ export function PlayerAvatar({
   position,
   size = 'sm',
   photoUrl,
+  label,
   className = '',
 }: {
   name: string
@@ -46,9 +47,12 @@ export function PlayerAvatar({
   size?: keyof typeof SIZES
   /** A photograph, when the data has one. */
   photoUrl?: string | null
+  /** What to write in place of the initials, such as the player's role. */
+  label?: string
   className?: string
 }) {
   const [failed, setFailed] = useState(false)
+  const text = label ?? initials(name)
   const tone = position === undefined || position === null ? NEUTRAL : TONES[position]
   const portrait = size === 'lg' || size === 'xl'
 
@@ -72,7 +76,7 @@ export function PlayerAvatar({
       >
         <Silhouette className={`absolute inset-x-0 bottom-0 h-[88%] w-full opacity-25 ${tone.fill}`} />
         <span className={`absolute top-1.5 left-2 font-pitch font-black tracking-[0.04em] ${tone.fill}`}>
-          {initials(name)}
+          {text}
         </span>
       </span>
     )
@@ -83,7 +87,7 @@ export function PlayerAvatar({
       aria-hidden
       className={`inline-grid shrink-0 place-items-center rounded-full font-semibold tracking-wide ring-1 ring-inset select-none ${SIZES[size]} ${tone.disc} ${className}`}
     >
-      {initials(name)}
+      {text}
     </span>
   )
 }

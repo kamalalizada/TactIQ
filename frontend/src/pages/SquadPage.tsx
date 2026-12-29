@@ -19,6 +19,7 @@ import {
 } from '@dnd-kit/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useParams } from 'react-router-dom'
 
 import { seasonApi } from '@/api/endpoints'
@@ -673,21 +674,31 @@ export function SquadPage() {
           </aside>
         </div>
 
-        <DragOverlay dropAnimation={null}>
-          {dragging && (
-            <div
-              className={`flex cursor-grabbing flex-col items-center drop-shadow-xl ${
-                preview?.problem ? 'opacity-50 grayscale' : ''
-              }`}
-            >
-              <TokenFace
-                player={dragging.player}
-                role={preview?.role ?? dragging.role}
-                mark="selected"
-              />
-            </div>
-          )}
-        </DragOverlay>
+        {/*
+          The shirt under the pointer is drawn in the page's body, not inside
+          the page: the page fades in with a transform, and a fixed element
+          inside a transformed one is placed from that element's corner rather
+          than the screen's, which put the shirt a menu's width to the right of
+          the pointer and off the pitch.
+        */}
+        {createPortal(
+          <DragOverlay dropAnimation={null}>
+            {dragging && (
+              <div
+                className={`flex cursor-grabbing flex-col items-center drop-shadow-xl ${
+                  preview?.problem ? 'opacity-50 grayscale' : ''
+                }`}
+              >
+                <TokenFace
+                  player={dragging.player}
+                  role={preview?.role ?? dragging.role}
+                  mark="selected"
+                />
+              </div>
+            )}
+          </DragOverlay>,
+          document.body,
+        )}
       </DndContext>
     </Shell>
   )
@@ -746,7 +757,7 @@ function BenchRow({
             : 'cursor-grab active:cursor-grabbing'
       }`}
     >
-      <PlayerAvatar name={player.name} position={player.position} size="sm" />
+      <PlayerAvatar name={player.name} position={player.position} label={ROLE_LABELS[player.role]} size="sm" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[0.82rem] font-semibold">
           {player.transferRequested && (
