@@ -86,7 +86,7 @@ public class TeamFactory(Random? random = null) : ITeamFactory
         // A club's spending power follows the squad it already has, so the rich
         // clubs of the strong leagues start the window able to buy and the rest
         // have to sell before they do.
-        team.Budget = ClubFinances.StartingBudget(team.Players);
+        team.Budget = ClubFinances.StartingBudget(team.Players, team.LeagueKey);
 
         // Everyone is paid the going rate for his level in this league, on a
         // contract whose length follows his age, and the club earns enough to

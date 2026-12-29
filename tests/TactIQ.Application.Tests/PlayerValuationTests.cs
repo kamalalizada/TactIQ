@@ -7,12 +7,14 @@ namespace TactIQ.Application.Tests;
 
 public class PlayerValuationTests
 {
+    private const string England = "England";
+
     [Fact]
     public void BetterPlayersCostMore()
     {
-        var good = PlayerValuation.Of(80, 25, Position.MID);
-        var veryGood = PlayerValuation.Of(85, 25, Position.MID);
-        var worldClass = PlayerValuation.Of(90, 25, Position.MID);
+        var good = PlayerValuation.Of(80, 25, Position.MID, England);
+        var veryGood = PlayerValuation.Of(85, 25, Position.MID, England);
+        var worldClass = PlayerValuation.Of(90, 25, Position.MID, England);
 
         Assert.True(good < veryGood);
         Assert.True(veryGood < worldClass);
@@ -23,22 +25,32 @@ public class PlayerValuationTests
     {
         // Five rating points between two ordinary players is a modest sum;
         // the same five between two of the best is a club-record fee, because
-        // there are only a handful of players at that level to buy.
-        var lowerDown = PlayerValuation.Of(75, 25, Position.MID)
-                        - PlayerValuation.Of(70, 25, Position.MID);
+        // there are only a handful of players at that level to buy. The curve
+        // climbs more slowly above 76 than below it, so the gap is several
+        // times, not ten times, the one lower down.
+        var lowerDown = PlayerValuation.Of(75, 25, Position.MID, England)
+                        - PlayerValuation.Of(70, 25, Position.MID, England);
 
-        var atTheTop = PlayerValuation.Of(90, 25, Position.MID)
-                       - PlayerValuation.Of(85, 25, Position.MID);
+        var atTheTop = PlayerValuation.Of(90, 25, Position.MID, England)
+                       - PlayerValuation.Of(85, 25, Position.MID, England);
 
-        Assert.True(atTheTop > lowerDown * 10);
+        Assert.True(atTheTop > lowerDown * 4);
+    }
+
+    [Fact]
+    public void TheAgreedCurveGivesTheAgreedPrice()
+    {
+        // €300,000 × 1.21^21 × 1.14^4 for an 80, in his prime, in midfield
+        // (1.10), in the Premier League (1.10): the figure the formula was set by.
+        Assert.Equal(33_600_000m, PlayerValuation.Of(80, 25, Position.MID, England));
     }
 
     [Fact]
     public void AYoungPlayerIsWorthMoreThanAnOlderOneOfTheSameAbility()
     {
-        var prospect = PlayerValuation.Of(85, 21, Position.FWD);
-        var inHisPrime = PlayerValuation.Of(85, 26, Position.FWD);
-        var veteran = PlayerValuation.Of(85, 34, Position.FWD);
+        var prospect = PlayerValuation.Of(85, 21, Position.FWD, England);
+        var inHisPrime = PlayerValuation.Of(85, 26, Position.FWD, England);
+        var veteran = PlayerValuation.Of(85, 34, Position.FWD, England);
 
         Assert.True(prospect > inHisPrime);
         Assert.True(inHisPrime > veteran);
@@ -51,19 +63,41 @@ public class PlayerValuationTests
     [Fact]
     public void GoalsCostMoreThanGoalkeeping()
     {
-        var keeper = PlayerValuation.Of(85, 25, Position.GK);
-        var defender = PlayerValuation.Of(85, 25, Position.DEF);
-        var forward = PlayerValuation.Of(85, 25, Position.FWD);
+        var keeper = PlayerValuation.Of(85, 25, Position.GK, England);
+        var defender = PlayerValuation.Of(85, 25, Position.DEF, England);
+        var forward = PlayerValuation.Of(85, 25, Position.FWD, England);
 
         Assert.True(keeper < defender);
         Assert.True(defender < forward);
     }
 
     [Fact]
+    public void TheSamePlayerCostsMoreInARicherLeague()
+    {
+        decimal In(string league) => PlayerValuation.Of(80, 25, Position.MID, league);
+
+        Assert.True(In("England") > In("Spain"));
+        Assert.True(In("Spain") > In("Turkey"));
+        Assert.True(In("Turkey") > In("Denmark"));
+
+        // A second division is priced below its own top flight.
+        Assert.True(In(Leagues.Key("England", 2)) < In("England"));
+        Assert.True(In(Leagues.Key("France", 2)) < In("France"));
+    }
+
+    [Fact]
+    public void ALeagueTheTableDoesNotNameIsPricedAtTheDefault()
+    {
+        Assert.Equal(
+            PlayerValuation.Of(80, 25, Position.MID, null),
+            PlayerValuation.Of(80, 25, Position.MID, "Nowhere"));
+    }
+
+    [Fact]
     public void NobodyIsWorthlessAndNobodyIsPricedBeyondReach()
     {
-        var worst = PlayerValuation.Of(40, 38, Position.GK);
-        var best = PlayerValuation.Of(99, 24, Position.FWD);
+        var worst = PlayerValuation.Of(40, 38, Position.GK, Leagues.Key("France", 2));
+        var best = PlayerValuation.Of(99, 24, Position.FWD, England);
 
         Assert.True(worst > 0);
         Assert.True(best <= 200_000_000m);
@@ -76,7 +110,7 @@ public class PlayerValuationTests
         // figure is round enough to print without hiding anything.
         foreach (var overall in new[] { 62, 74, 81, 88, 93 })
         {
-            var value = PlayerValuation.Of(overall, 26, Position.MID);
+            var value = PlayerValuation.Of(overall, 26, Position.MID, "Portugal");
             Assert.Equal(0m, value % 100_000m);
         }
     }
@@ -86,14 +120,17 @@ public class PlayerValuationTests
     {
         // The whole game is priced from this one formula, so a squad full of
         // free players or a reserve worth nine figures would show up here.
-        var players = SquadData.All.SelectMany(squad => squad.Players).ToList();
-
-        Assert.All(players, player =>
+        Assert.All(SquadData.All, squad =>
         {
-            var value = PlayerValuation.Of(
-                player.Overall, player.Age, Enum.Parse<Position>(player.Position));
+            var league = Leagues.Key(squad.Country, squad.Division);
 
-            Assert.InRange(value, 100_000m, 200_000_000m);
+            Assert.All(squad.Players, player =>
+            {
+                var value = PlayerValuation.Of(
+                    player.Overall, player.Age, Enum.Parse<Position>(player.Position), league);
+
+                Assert.InRange(value, 100_000m, 200_000_000m);
+            });
         });
     }
 
@@ -105,10 +142,14 @@ public class PlayerValuationTests
 
         Assert.True(rich > modest * 5);
 
-        static decimal Worth(string club) => SquadData.All
-            .First(squad => squad.Name == club)
-            .Players
-            .Sum(p => PlayerValuation.Of(p.Overall, p.Age, Enum.Parse<Position>(p.Position)));
+        static decimal Worth(string club)
+        {
+            var squad = SquadData.All.First(squad => squad.Name == club);
+            var league = Leagues.Key(squad.Country, squad.Division);
+
+            return squad.Players.Sum(p =>
+                PlayerValuation.Of(p.Overall, p.Age, Enum.Parse<Position>(p.Position), league));
+        }
     }
 
     [Fact]
@@ -116,7 +157,8 @@ public class PlayerValuationTests
     {
         // A search by price narrows on rating first, so the ceiling it works
         // out must not exclude anybody who is actually affordable — a budget
-        // of five million has to find the players who cost five million.
+        // of five million has to find the players who cost five million,
+        // wherever they play.
         foreach (var ceiling in new[] { 1_000_000m, 5_000_000m, 25_000_000m, 90_000_000m })
         {
             var highest = PlayerValuation.HighestRatingUnder(ceiling);
@@ -126,14 +168,15 @@ public class PlayerValuationTests
             if (highest >= 99)
                 continue;
 
+            foreach (var league in new[] { "England", "Turkey", Leagues.Key("France", 2) })
             foreach (var age in new[] { 19, 25, 31, 37 })
             foreach (var position in Enum.GetValues<Position>())
             {
-                var affordable = PlayerValuation.Of(highest + 1, age, position) <= ceiling;
+                var affordable = PlayerValuation.Of(highest + 1, age, position, league) <= ceiling;
 
                 Assert.False(
                     affordable,
-                    $"A {highest + 1} at {age} ({position}) costs under {ceiling} but was cut out.");
+                    $"A {highest + 1} at {age} ({position}, {league}) costs under {ceiling} but was cut out.");
             }
         }
     }
@@ -149,19 +192,19 @@ public class PlayerValuationTests
     }
 
     [Fact]
-    public void AKnownMarketValueOutranksTheFormula()
+    public void ASeedFigureNoLongerSetsThePrice()
     {
-        // A teenager the whole of Europe wants is worth far more than his
-        // rating says, and the real figure is what a buyer has to meet.
-        var prospect = new Player { Overall = 74, Age = 18, Position = Position.MID, MarketValue = 90_000_000m };
-        var unknown = new Player { Overall = 74, Age = 18, Position = Position.MID };
+        // The game's prices are its own: a player the seed data values at
+        // ninety million is priced by the formula like everybody else.
+        var listed = new Player { Overall = 74, Age = 18, Position = Position.MID, MarketValue = 90_000_000m };
+        var unlisted = new Player { Overall = 74, Age = 18, Position = Position.MID };
 
-        Assert.Equal(90_000_000m, PlayerValuation.Of(prospect));
-        Assert.Equal(PlayerValuation.Of(74, 18, Position.MID), PlayerValuation.Of(unknown));
+        Assert.Equal(PlayerValuation.Of(unlisted, England), PlayerValuation.Of(listed, England));
+        Assert.Equal(PlayerValuation.Of(74, 18, Position.MID, England), PlayerValuation.Of(listed, England));
     }
 
     [Fact]
-    public void AMarketValueMovesWithTheRatingAndAgeAroundIt()
+    public void AStoredMarketValueStillMovesWithTheRatingAndAgeAroundIt()
     {
         var value = 50_000_000m;
 
@@ -173,19 +216,20 @@ public class PlayerValuationTests
     }
 
     [Fact]
-    public void APlayerWithoutAMarketValueKeepsBeingPricedByTheFormula()
+    public void APlayerWithoutAStoredMarketValueKeepsNone()
     {
         Assert.Equal(0m, PlayerValuation.Revalue(0m, 80, 22, 83, 23, Position.FWD));
     }
 
     [Fact]
-    public void SeededMarketValuesReachTheClubs()
+    public void ASeededClubIsPricedInItsOwnLeague()
     {
-        var city = new TeamFactory(new Random(1)).CreateTeams(Guid.NewGuid(), SquadData.Playable.Count)
-            .Single(team => team.Name == "Manchester City");
-
+        var teams = new TeamFactory(new Random(1)).CreateTeams(Guid.NewGuid(), SquadData.Playable.Count);
+        var city = teams.Single(team => team.Name == "Manchester City");
         var haaland = city.Players.Single(p => p.Name == "Erling Haaland");
 
-        Assert.Equal(159_300_000m, PlayerValuation.Of(haaland));
+        Assert.Equal(
+            PlayerValuation.Of(haaland.Overall, haaland.Age, haaland.Position, England),
+            PlayerValuation.Of(haaland, city.LeagueKey));
     }
 }

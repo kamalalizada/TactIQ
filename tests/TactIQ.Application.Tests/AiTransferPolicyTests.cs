@@ -44,7 +44,7 @@ public class AiTransferPolicyTests
 
         var asking = AiTransferPolicy.AskingPrice(star, club);
 
-        Assert.True(asking > PlayerValuation.Of(star) * 1.5m);
+        Assert.True(asking > PlayerValuation.Of(star, club.LeagueKey) * 1.5m);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class AiTransferPolicyTests
 
         var asking = AiTransferPolicy.AskingPrice(spare, club);
 
-        Assert.True(asking <= PlayerValuation.Of(spare) * 1.1m);
+        Assert.True(asking <= PlayerValuation.Of(spare, club.LeagueKey) * 1.1m);
     }
 
     [Fact]
@@ -64,9 +64,9 @@ public class AiTransferPolicyTests
         var club = Club();
 
         var forStar = AiTransferPolicy.AskingPrice(Star(club), club)
-                      / PlayerValuation.Of(Star(club));
+                      / PlayerValuation.Of(Star(club), club.LeagueKey);
         var forReserve = AiTransferPolicy.AskingPrice(Reserve(club), club)
-                         / PlayerValuation.Of(Reserve(club));
+                         / PlayerValuation.Of(Reserve(club), club.LeagueKey);
 
         Assert.True(forStar > forReserve);
     }
@@ -212,5 +212,25 @@ public class AiTransferPolicyTests
         Named(club, "DEF6").MatchesInjured = 20;
 
         Assert.Null(AiTransferPolicy.UrgentNeed(club));
+    }
+
+    [Fact]
+    public void NoClubBidsMoreThanTheManagerPaidThisYear()
+    {
+        Assert.Equal(4_000_000m, AiTransferPolicy.ResaleBid(9_000_000m, paidThisYear: 4_000_000m));
+    }
+
+    [Fact]
+    public void ABidBelowWhatWasPaidStandsAsItIs()
+    {
+        Assert.Equal(3_000_000m, AiTransferPolicy.ResaleBid(3_000_000m, paidThisYear: 4_000_000m));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    public void APlayerNotBoughtThisYearOrSignedFreeIsBidForAtHisPrice(int? paid)
+    {
+        Assert.Equal(9_000_000m, AiTransferPolicy.ResaleBid(9_000_000m, paid));
     }
 }

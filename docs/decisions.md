@@ -1212,3 +1212,47 @@ Kiçik düzəlişlər:
 - **"Oyunçu" kartı** liqanın bombardir siyahısından oxuyur. Klubun heç bir oyunçusu o siyahıda olmayanda kart matçlardan sonra da "Hələ statistika yoxdur" yazırdı. İndi belə halda klubun ən çox oynayan oyunçusunu göstərir.
 - **Canlı matçın tablosunda** klubların gerbi görünür (əvvəllər baş hərfli qalxan idi).
 - **Canlı matçın qeydinə yazılan düzülüş.** Səhifə həmişə "4-4-2" göndərirdi və matçın qeydinə (`TeamTactics`) bu yazılırdı. Mühərrik isə klubun öz düzülüşünü oynadırdı. İndi qeydə klubun öz düzülüşü yazılır.
+
+## Q30 — Heyətlər EA FC 27-yə yenilənir, statlar mövqeyə görə ±1 dəyişir (2026-12-28)
+
+Kamal bütün 18 liqanın heyətlərini ən son vəziyyətə və EA FC 27 reytinqlərinə gətirməyi istədi: hər liqaya bir agent. Səbəb: Enzo Fernández seed-də 83 idi, EA-da isə 86-dır. Bir də hər statın mövqeyə görə 1 artırılmasını və ya azaldılmasını istədi, nümunə olaraq: "orta sahadırsa pasını, zərbəsini artır, müdafiəsini azalt". Qərarlarım:
+
+- **Mənbələr.** Heyətin tərkibi və nömrələr Wikipedia-dan götürülür, reytinqlər ea.com-dan (FC 27). FC 27 kartı yoxdursa, FC 26 kartı götürülür (fut.gg). İkisində də yoxdursa, oyunçu heyətə daxil edilmir. Transfermarkt istifadə olunmur, Cloudflare yan keçilmir.
+- **Ümumi reytinq dəyişmir.** EA-nın reytinqi olduğu kimi qalır. ±1 yalnız altı stata tətbiq olunur.
+- **±1 qaydası.** Hər stat düz 1 dəyişir: xəttin güclü tərəfi olan üç stat +1, qalan üçü −1. Ona görə oyunçunun statlarının cəmi dəyişmir və matçda gücü artıb-azalmır.
+  - **GK:** diving, handling, reflexes +1; kicking, speed, positioning −1. Sahə oyunçusu statları həmişəki qaydaya görə bunlardan yazılır (pace=speed, passing=kicking, dribbling=positioning, defending=reflexes, physical=handling; shooting=20 dəyişmir).
+  - **DEF:** defending, physical, pace +1; shooting, dribbling, passing −1.
+  - **MID:** passing, shooting, dribbling +1; defending, pace, physical −1.
+  - **FWD:** shooting, dribbling, pace +1; defending, passing, physical −1.
+  - Hər stat 1–99 arasında saxlanır. Mövqe olaraq oyunçunun seed-dəki `position` sahəsi götürülür.
+- **Bazar dəyəri.** Seed-də olan oyunçu öz `marketValue`-sini saxlayır. Yeni oyunçunun real dəyəri yoxdur, ona düstur qiymət verir.
+- **Heyət qaydaları** əvvəlki kimidir: klubun düzülüşü saxlanır, ilk 11 hər mövqedə ən yüksək reytinqli oyunçudan qurulur, heyətdə 17–32 oyunçu olur və ən azı 2 qapıçı olur.
+- **Gələcək transferlər sayılmır.** Wikipedia bəzi keçidləri vaxtından əvvəl göstərir ("2027–" və ya hələ nömrəsi olmayan icarə). Belə oyunçu indiki klubunda qalır: Richarlison (Spurs), Akieme (Reims), Oermann (Leverkusen). Trabzonspor-da Richarlison-un yerinə Onuachu, Wolfsburg-da Oermann-ın yerinə Adjetey başlayır. El-Abdellaoui həm Celta-da, həm Celta Fortuna-da göstərilirdi. O, Celta Fortuna-da qalır: orada ilk 11-dədir və onsuz klubda 16 oyunçu qalardı.
+- **Kartı olmayan bəzi oyunçular seed-dəki rəqəmləri ilə qaldı.** Bu, yalnız klubun oynana bilməsi üçün edildi: 17 oyunçu və ya 2 qapıçı tamamlansın deyə. Moreirense-də 2, Ascoli, Benevento və Südtirol-da 1 qapıçı, Celta Fortuna-da 5, Sabadell-də 4 oyunçu. Qalan kartsız oyunçular (təxminən 710, əsasən gənclər) heyətə daxil edilmədi.
+
+**Geri qaytarmaq.** ±1 qaydası birləşdirmə skriptində bir yerdədir. Onu söndürüb skripti yenidən işlətmək kifayətdir. Bütün dəyişikliyi geri almaq üçün `squads.json`-u git-dən bərpa etmək olar.
+
+## Q31 — Bazar dəyəri hər oyunçu üçün öz düsturumuzla hesablanır (2026-12-29)
+
+Kamal oyunun qiymətlərinin "bizə məxsus" olmasını istədi: seed-dəki real dəyərlər (footballtransfers) yox, hamıya eyni düstur. Səbəb: real dəyərlər reytinqə uyğun gəlmirdi. Məsələn, Wirtz 89 reytinqlə 74.7 milyon €, Bellingham 90 reytinqlə 147.5 milyon € idi. Düsturu və liqa əmsallarını Kamal seçdi, kod `Transfers/PlayerValuation.cs`-dədir.
+
+```
+dəyər = 300 000 € × 1.21^(min(reytinq, 76) − 55) × 1.14^(max(reytinq − 76, 0))
+        × yaş əmsalı × mövqe əmsalı × liqa əmsalı
+```
+
+- **Əyri.** Reytinq 76-ya qədər hər xal ×1.21, 76-dan sonra ×1.14. Real bazarda ən yuxarıda qiymət yavaş artır. 55 və aşağısı əyrinin başlanğıcıdır (300 000 €). Nəticə 100 000-ə yuvarlanır, ən az 100 000 €, ən çox 200 milyon €.
+- **Yaş əmsalları** əvvəlki kimidir. **Mövqe əmsalları:** GK 0.75, DEF 0.92, MID 1.10 (əvvəl 1.00; Kamal yarımmüdafiəçini hücumçuya yaxınlaşdırdı), FWD 1.15.
+- **Liqa əmsalı** oyunçunun indiki klubunun liqasından götürülür: İngiltərə 1.10, İspaniya 1.05, İtaliya 1.00, Almaniya 1.00, Fransa 1.00, Portuqaliya 0.70, Hollandiya 0.70, Belçika 0.60, Şotlandiya 0.55, Avstriya 0.55, İsveçrə 0.55, Türkiyə 0.50, Danimarka 0.40, İngiltərə 2 0.35, İspaniya 2 0.32, İtaliya 2 0.30, Almaniya 2 0.28, Fransa 2 0.25. Cədvəldə olmayan yeni liqa 0.50 alır. Oyunçu başqa liqaya keçəndə dəyəri də dəyişir.
+- **Seed-dəki `marketValue` qiymət vermir**, amma silinmir. Oyunçu inkişaf etdikcə yenə yenilənir (`Revalue`), ona görə geri qayıtmaq istəsək, rəqəm hələ də mənalı olacaq.
+- **Başlanğıc büdcə** (heyət dəyərinin 25%-i) indi də dəyərdən hesablanır, ona görə klubların büdcəsi yeni oyunda dəyişir. Mövcud oyunlarda büdcə artıq yazılıb və dəyişmir. Qiymətlər isə hər dəfə hesablandığı üçün mövcud oyunlarda da dərhal yeni düsturla görünür.
+- **Bir test dəyişdi.** "Ən yuxarıdakı 5 xal aşağıdakı 5 xaldan 10 dəfə baha olmalıdır" testi artıq 4 dəfə yoxlayır, çünki 76-dan sonra əyri yavaşlayır (indiki rəqəmlə təxminən 6 dəfə).
+
+## Q32 — Q31-dən sonra iki düzəliş: bazar axtarışı və liqalar arası alqı-satqı (2026-12-29)
+
+Q31-in review-sunda iki problem çıxdı. Hər ikisini mən həll etdim.
+
+- **Qiymət filtri ilə bazar axtarışı boş qayıdırdı.** Əvvəl seed-dəki `marketValue` bazada birbaşa süzülürdü. Q31-dən sonra yalnız reytinq tavanı qalmışdı. Tavan isə ən ucuz hala görə hesablanır: 36+ yaşlı qapıçı, France 2 (×0.25). Belə oyunçu 99 reytinqlə də ~5 milyon €-ya düşür. Ona görə 5 milyon € və yuxarı büdcədə tavan heç kimi kənarda qoymurdu. Axtarış ən güclü 400 oyunçunu götürür, hamısını baha olduğu üçün atırdı. **İndi:** qiymət tavanı verilibsə, uyğun oyunçular bazadan yüngül şəkildə oxunur (reytinq, yaş, mövqe, klubun liqası). Hər birinin qiyməti dəqiq hesablanır və yalnız büdcəyə sığanlar tam yüklənir. Qiyməti yaddaşda hesablamaq səkkiz min oyunçu üçün də ucuzdur.
+- **Ucuz liqadan alıb bahalı liqaya satmaq zəmanətli qazanc idi.** Oyunçunun qiyməti klubunun liqasından gəlir. Menecer Türkiyədən (×0.50) alırdı və növbəti həftə İngiltərə qiymətinə (×1.10) təklif alırdı: təxminən 2 qat. **İndi:** menecerin bu il aldığı oyunçuya kompüter klubları onun ödədiyi məbləğdən çox təklif etmir (`AiTransferPolicy.ResaleBid`). Yaydan sonra oyunçu yeni liqasının qiyməti ilə qiymətləndirilir. Bu vaxta qədər menecer bir mövsümlük maaş ödəyir, oyunçu da bir yaş böyüyür. Pulsuz gələn oyunçuya (haqq 0) və icarəyə bu məhdudiyyət tətbiq olunmur.
+  - **Niyə başqa yol yox.** Qiymət alan və ya satan klubun liqasına bağlı olduqca bir istiqamətdə arbitraj qalır. Hər sövdələşməni menecerin liqasında qiymətləndirmək bunu bağlayardı, amma Q31-in "oyunçu başqa liqaya keçəndə dəyəri də dəyişir" qaydasını pozardı. Kəşfiyyatla ucuz liqada istedad tapmaq da mənasız olardı. Bu məhdudiyyət Kamalın qaydasını saxlayır, yalnız eyni il içində dərhal yenidən satmağı bağlayır.
+  - Kompüter klubları öz aralarında alqı-satqını əvvəlki kimi satanın liqası ilə edir: onlar oyunçunu yenidən satmaq üçün almırlar.

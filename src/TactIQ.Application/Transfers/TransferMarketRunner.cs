@@ -184,6 +184,18 @@ public class TransferMarketRunner(IAppDbContext db)
             .Select(o => o.PlayerId)
             .ToListAsync(ct);
 
+        // What the manager paid this year for the players he bought: no club
+        // bids more than that before the summer (AiTransferPolicy.ResaleBid).
+        var paidThisYear = (await db.Transfers
+                .Where(t => t.SeasonId == season.Id
+                            && t.Year == season.Year
+                            && t.ToTeamId == userTeamId
+                            && !t.IsLoan)
+                .Select(t => new { t.PlayerId, t.Amount })
+                .ToListAsync(ct))
+            .GroupBy(t => t.PlayerId)
+            .ToDictionary(g => g.Key, g => g.Min(t => t.Amount));
+
         var suitors = clubs
             .Where(c => c.Id != userTeamId && SquadLimits.CanBuy(c))
             .OrderBy(_ => random.Next())
@@ -206,7 +218,7 @@ public class TransferMarketRunner(IAppDbContext db)
             if (suitor is null)
                 continue;
 
-            Offer(season, mine, suitor, unsettled, random);
+            Offer(season, mine, suitor, unsettled, paidThisYear, random);
             alreadyWanted.Add(unsettled.Id);
         }
 
@@ -229,14 +241,16 @@ public class TransferMarketRunner(IAppDbContext db)
             if (wanted is null)
                 continue;
 
-            Offer(season, mine, suitor, wanted, random);
+            Offer(season, mine, suitor, wanted, paidThisYear, random);
             alreadyWanted.Add(wanted.Id);
             sent++;
         }
     }
 
     /// <summary>A computer club's bid for one of the manager's players, left for him to answer.</summary>
-    private void Offer(Season season, Team mine, Team suitor, Player player, Random random) =>
+    private void Offer(
+        Season season, Team mine, Team suitor, Player player,
+        IReadOnlyDictionary<Guid, decimal> paidThisYear, Random random) =>
         db.TransferOffers.Add(new TransferOffer
         {
             Id = Guid.NewGuid(),
@@ -244,7 +258,9 @@ public class TransferMarketRunner(IAppDbContext db)
             PlayerId = player.Id,
             FromTeamId = mine.Id,
             ToTeamId = suitor.Id,
-            Amount = AiTransferPolicy.BidFor(player, mine, suitor, random),
+            Amount = AiTransferPolicy.ResaleBid(
+                AiTransferPolicy.BidFor(player, mine, suitor, random),
+                paidThisYear.TryGetValue(player.Id, out var paid) ? paid : null),
             Status = OfferStatus.Pending,
             WeekMade = season.CurrentWeek,
             CreatedAt = DateTime.UtcNow

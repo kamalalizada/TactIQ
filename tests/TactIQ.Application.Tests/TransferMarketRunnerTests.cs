@@ -247,6 +247,64 @@ public class TransferMarketRunnerTests
         Assert.Equal(before, await db.Players.CountAsync(p => p.TeamId == mine));
     }
 
+    /// <summary>Writes every one of the manager's players down as bought for this fee in this year.</summary>
+    private static void BoughtEveryone(TestDbContext db, Season season, Team mine, decimal fee, int year)
+    {
+        foreach (var player in mine.Players)
+            db.Transfers.Add(new Transfer
+            {
+                Id = Guid.NewGuid(),
+                SeasonId = season.Id,
+                PlayerId = player.Id,
+                PlayerName = player.Name,
+                FromTeamId = Guid.NewGuid(),
+                FromTeamName = "Ucuz liqa",
+                ToTeamId = mine.Id,
+                ToTeamName = mine.Name,
+                Amount = fee,
+                Year = year,
+                Window = TransferWindow.Summer,
+                CompletedAt = DateTime.UtcNow
+            });
+
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task NoClubBidsMoreThanTheManagerPaidForAPlayerThisYear()
+    {
+        var (db, season, clubs) = League();
+        using var _db = db;
+
+        const decimal fee = 500_000m;
+        BoughtEveryone(db, season, clubs[0], fee, season.Year);
+
+        await new TransferMarketRunner(db).RunWeekAsync(season, TotalWeeks, new Random(3), default);
+
+        var bids = await db.TransferOffers.Where(o => o.FromTeamId == clubs[0].Id).ToListAsync();
+
+        Assert.NotEmpty(bids);
+        Assert.All(bids, o => Assert.True(o.Amount <= fee, $"A bid of {o.Amount} for a player bought for {fee}."));
+    }
+
+    [Fact]
+    public async Task LastYearsSigningIsBidForAtHisPriceInHisNewLeague()
+    {
+        var (db, season, clubs) = League();
+        using var _db = db;
+
+        season.Year = 2;
+        const decimal fee = 500_000m;
+        BoughtEveryone(db, season, clubs[0], fee, year: 1);
+
+        await new TransferMarketRunner(db).RunWeekAsync(season, TotalWeeks, new Random(3), default);
+
+        var bids = await db.TransferOffers.Where(o => o.FromTeamId == clubs[0].Id).ToListAsync();
+
+        Assert.NotEmpty(bids);
+        Assert.Contains(bids, o => o.Amount > fee);
+    }
+
     [Fact]
     public async Task UnansweredBidsLapseWhenTheWindowShuts()
     {

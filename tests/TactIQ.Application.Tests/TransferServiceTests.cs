@@ -170,6 +170,50 @@ public class TransferServiceTests
     }
 
     [Fact]
+    public async Task APriceCeilingFindsWhatTheManagerCanAffordHoweverManyStarsAreAbove()
+    {
+        using var world = new TransferWorld();
+
+        // More young stars than the search ever loads at once, every one of
+        // them far beyond the ceiling.
+        var rich = new Team
+        {
+            Id = Guid.NewGuid(),
+            SeasonId = world.Season.Id,
+            Name = "Ulduzlar",
+            Country = "England",
+            Formation = "4-4-2"
+        };
+
+        for (var i = 0; i < 500; i++)
+            rich.Players.Add(new Player
+            {
+                Id = Guid.NewGuid(),
+                TeamId = rich.Id,
+                Name = $"Ulduz {i}",
+                Position = Position.FWD,
+                Role = PlayerRole.ST,
+                ShirtNumber = i + 1,
+                Age = 22,
+                Nationality = "Test",
+                Overall = 90,
+                Pace = 70, Shooting = 70, Passing = 70,
+                Dribbling = 70, Defending = 70, Physical = 70
+            });
+
+        world.Db.Teams.Add(rich);
+        world.Db.SaveChanges();
+
+        const decimal ceiling = 20_000_000m;
+        var market = await world.Service.SearchMarketAsync(
+            TransferWorld.UserId, world.Season.Id, new MarketQuery(MaxPrice: ceiling, Take: 20));
+
+        Assert.Equal(20, market.Count);
+        Assert.All(market, p => Assert.True(p.Value <= ceiling));
+        Assert.All(market, p => Assert.Equal(world.Theirs.Id, p.TeamId));
+    }
+
+    [Fact]
     public async Task AGoodOfferSignsThePlayerAndMovesTheMoney()
     {
         using var world = new TransferWorld();

@@ -578,7 +578,7 @@ public class Newsroom(IAppDbContext db, IStandingsCalculator standings)
 
             add(NewsKind.Scouting, $"Skaut hesabatı: {player.Name}",
                 $"{player.Team.Name}, {player.Age} yaş. Reytinqi {player.Overall}, bazar dəyəri " +
-                $"{Money(PlayerValuation.Of(player))}.", club);
+                $"{Money(PlayerValuation.Of(player, player.Team.LeagueKey))}.", club);
         }
     }
 

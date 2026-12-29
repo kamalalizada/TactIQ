@@ -25,9 +25,9 @@ public static class ClubFinances
     /// </summary>
     private const decimal Minimum = 2_000_000m;
 
-    public static decimal StartingBudget(IEnumerable<Player> squad)
+    public static decimal StartingBudget(IEnumerable<Player> squad, string league)
     {
-        var worth = squad.Sum(PlayerValuation.Of);
+        var worth = squad.Sum(p => PlayerValuation.Of(p, league));
 
         return Math.Max(Minimum, Math.Round(worth * ShareOfSquadValue / 500_000m) * 500_000m);
     }

@@ -74,8 +74,10 @@ public class GoalkeepingTests
         var barcelona = SquadData.All.Single(squad => squad.Name == "FC Barcelona");
         var keeper = barcelona.Players.Single(p => p.Name == "Joan García");
 
-        Assert.Equal(86, keeper.Reflexes);
-        Assert.Equal(82, keeper.Handling);
+        // His FC 27 card (reflexes 88, handling 85, positioning 84) after the
+        // keeper's ±1 (docs/decisions.md, Q30).
+        Assert.Equal(89, keeper.Reflexes);
+        Assert.Equal(86, keeper.Handling);
         Assert.Equal(83, keeper.Positioning);
     }
 

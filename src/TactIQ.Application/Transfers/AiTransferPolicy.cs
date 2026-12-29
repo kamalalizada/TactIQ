@@ -50,7 +50,7 @@ public static class AiTransferPolicy
     /// </summary>
     public static decimal AskingPrice(Player player, Team club)
     {
-        var value = PlayerValuation.Of(player);
+        var value = PlayerValuation.Of(player, club.LeagueKey);
         var premium = StandingOf(player, club) switch
         {
             Standing.Star => StarPremium,
@@ -129,6 +129,21 @@ public static class AiTransferPolicy
 
         return Math.Min(buyer.Budget, Math.Round(asking * keen / 100_000m) * 100_000m);
     }
+
+    /// <summary>
+    /// What a club bids for one of the manager's players, given what the
+    /// manager paid for him this year, if anything.
+    ///
+    /// A player is priced in the league of the club he plays for, so a player
+    /// bought from a poorer league is worth more the moment he arrives. Left
+    /// alone, that is a sure profit: buy in Turkey, take the first English bid.
+    /// Until the summer no club offers more than the manager paid. After it the
+    /// player is priced in his new league like anyone else, by which time he
+    /// has been paid a season's wages and is a year older (docs/decisions.md, Q32).
+    /// A free signing carries no fee to hold the bid to, and is left alone.
+    /// </summary>
+    public static decimal ResaleBid(decimal bid, decimal? paidThisYear) =>
+        paidThisYear is { } paid && paid > 0 ? Math.Min(bid, paid) : bid;
 
     /// <summary>
     /// Whether this club would want this player at all: he has to be better

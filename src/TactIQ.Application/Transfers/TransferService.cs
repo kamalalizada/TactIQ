@@ -64,38 +64,43 @@ public class TransferService(IAppDbContext db) : ITransferService
             players = players.Where(p => p.Name.ToLower().Contains(term));
         }
 
-        // Price is worked out in memory, so the list is narrowed in the database
-        // first and only then priced and filtered on what it costs.
         var take = Math.Clamp(query.Take, 1, 200);
 
-        // Price is worked out from rating and age, so it cannot be filtered in
-        // the database. Where a ceiling is set, the rating that ceiling can
-        // afford is worked out first and the query capped there — otherwise the
-        // best players in the game fill the page and every one of them is then
-        // thrown away for being too dear, leaving a manager on a budget with an
-        // empty market.
-        // Price is worked out from rating and age, so it cannot be filtered in
-        // the database. Where a ceiling is set, the best rating that ceiling
-        // could possibly afford is worked out first and the query capped there.
-        // Without it the page fills with the finest players in the game, every
-        // one of them is then thrown away for being too dear, and a manager on
-        // a budget is told the market is empty.
+        // Price is worked out from rating, age, position and the seller's
+        // league, so it cannot be filtered in the database. Where a ceiling is
+        // set, every candidate is priced first on a narrow projection, and only
+        // those who fit are loaded whole. A cap on rating alone does not narrow
+        // the list: a veteran keeper in the poorest league is cheap at any
+        // rating, so the cap lets nearly everyone through. The page then fills
+        // with the finest players in the game, every one is thrown away for
+        // being too dear, and a manager on a budget is told the market is empty.
         //
-        // Even capped, the search has to look at more than it returns: an older
-        // player of a given rating is affordable where a younger one of the
-        // same rating is not, and only the pricing knows which.
-        var reach = query.MaxPrice is { } ceiling
-            ? PlayerValuation.HighestRatingUnder(ceiling)
-            : int.MaxValue;
+        // The search still loads more than it returns, because the manager
+        // filters and sorts on the rating he sees, which for an unscouted
+        // player is an estimate a few points either side of the real one.
+        var scanned = take * 3;
 
-        var scanned = query.MaxPrice is null ? take * 3 : Math.Max(take * 10, 400);
+        if (query.MaxPrice is { } ceiling)
+        {
+            var reach = PlayerValuation.HighestRatingUnder(ceiling);
 
-        // A player with a real market value is priced by it, so the ceiling
-        // applies to him directly; only the rest need the rating estimate.
-        var maxPrice = query.MaxPrice ?? decimal.MaxValue;
+            var candidates = await players
+                .Where(p => p.Overall <= reach)
+                .Select(p => new { p.Id, p.Overall, p.Age, p.Position, p.Team.Country, p.Team.Division })
+                .ToListAsync(ct);
+
+            var affordable = candidates
+                .Where(c => PlayerValuation.Of(
+                    c.Overall, c.Age, c.Position, Leagues.Key(c.Country, c.Division)) <= ceiling)
+                .OrderByDescending(c => c.Overall)
+                .Take(scanned)
+                .Select(c => c.Id)
+                .ToList();
+
+            players = players.Where(p => affordable.Contains(p.Id));
+        }
 
         var found = await players
-            .Where(p => p.MarketValue > 0 ? p.MarketValue <= maxPrice : p.Overall <= reach)
             .OrderByDescending(p => p.Overall)
             .Take(scanned)
             .ToListAsync(ct);
@@ -416,7 +421,7 @@ public class TransferService(IAppDbContext db) : ITransferService
         Player player, Team buyer, bool hasPendingOffer, IReadOnlyDictionary<Guid, SquadShape> squads,
         ScoutingLens lens)
     {
-        var value = PlayerValuation.Of(player);
+        var value = PlayerValuation.Of(player, player.Team.LeagueKey);
         var seen = lens.Show(player, player.Team);
 
         // A player can be looked at even when he cannot be bought, so the
@@ -544,10 +549,16 @@ public class TransferService(IAppDbContext db) : ITransferService
             .Distinct()
             .ToList();
 
-        var names = await db.Teams
+        var clubs = await db.Teams
             .AsNoTracking()
             .Where(t => clubIds.Contains(t.Id))
-            .ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+            .Select(t => new { t.Id, t.Name, t.Country, t.Division })
+            .ToListAsync(ct);
+
+        var names = clubs.ToDictionary(t => t.Id, t => t.Name);
+
+        // A player is priced in the league of the club selling him.
+        var leagues = clubs.ToDictionary(t => t.Id, t => Leagues.Key(t.Country, t.Division));
 
         return offers
             .Select(o => new TransferOfferDto(
@@ -559,7 +570,7 @@ public class TransferService(IAppDbContext db) : ITransferService
                     ? lens.Overall(o.Player, o.Player.Team)
                     : o.Player.Overall,
                 o.Player.Age,
-                PlayerValuation.Of(o.Player),
+                PlayerValuation.Of(o.Player, leagues.GetValueOrDefault(o.FromTeamId)),
                 o.FromTeamId,
                 names.GetValueOrDefault(o.FromTeamId, "—"),
                 o.ToTeamId,
