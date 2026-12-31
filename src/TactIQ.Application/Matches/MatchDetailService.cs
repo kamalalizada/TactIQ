@@ -40,7 +40,9 @@ public record MatchDetailDto(
     TeamStatLine? AwayStats,
     IReadOnlyList<PlayerMatchRowDto> HomePlayers,
     IReadOnlyList<PlayerMatchRowDto> AwayPlayers,
-    Guid? PlayerOfTheMatchId);
+    Guid? PlayerOfTheMatchId,
+    /// <summary>The manager's decisive moments in it, when he played it live with them on.</summary>
+    MomentTally? Moments = null);
 
 /// <summary>
 /// A match as the live page first sees it, knowing only the match: which save
@@ -126,6 +128,7 @@ public class MatchDetailService(IAppDbContext db) : IMatchDetailService
             statistics?.Away,
             Rows(match.HomeTeamId),
             Rows(match.AwayTeamId),
-            statistics?.PlayerOfTheMatchId);
+            statistics?.PlayerOfTheMatchId,
+            statistics?.Moments);
     }
 }

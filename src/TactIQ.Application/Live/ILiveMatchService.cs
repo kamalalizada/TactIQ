@@ -15,6 +15,12 @@ public interface ILiveMatchService
     LiveStateDto SetSpeed(string userId, Guid matchId, int speedMultiplier);
     LiveStateDto TalkAtHalfTime(string userId, Guid matchId, TalkTone tone);
 
+    /// <summary>Plays the decisive moment the match stands at with the manager's answer.</summary>
+    Task<LiveStateDto> AnswerMomentAsync(string userId, Guid matchId, MomentAnswerRequest request);
+
+    /// <summary>Sets the manager's order of penalty takers before a shoot-out.</summary>
+    LiveStateDto SetShootoutOrder(string userId, Guid matchId, ShootoutOrderRequest request);
+
     /// <summary>Skips to the final whistle, simulating every remaining minute at once.</summary>
     Task<LiveStateDto> FinishNowAsync(string userId, Guid matchId, CancellationToken ct = default);
 }

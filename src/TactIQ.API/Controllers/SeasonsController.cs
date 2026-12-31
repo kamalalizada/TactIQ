@@ -113,6 +113,11 @@ public class SeasonsController(
         CancellationToken ct) =>
         Ok(await seasons.GetStatisticsAsync(UserId, seasonId, competitionId, ct));
 
+    /// <summary>The manager's decisive moments this season.</summary>
+    [HttpGet("{seasonId:guid}/moments")]
+    public async Task<ActionResult<TactIQ.Application.Live.MomentRecordDto>> Moments(Guid seasonId, CancellationToken ct) =>
+        Ok(await seasons.GetMomentRecordAsync(UserId, seasonId, ct));
+
     /// <summary>One played match: timeline, both sides' numbers, every player's line.</summary>
     [HttpGet("{seasonId:guid}/matches/{matchId:guid}")]
     public async Task<ActionResult<MatchDetailDto>> Match(Guid seasonId, Guid matchId, CancellationToken ct) =>
@@ -146,6 +151,11 @@ public class SeasonsController(
         [FromQuery] bool includeUserMatch,
         CancellationToken ct) =>
         Ok(await seasons.SimulateAllLeaguesAsync(UserId, seasonId, includeUserMatch, ct));
+
+    /// <summary>The save's settings: whether decisive moments are played, and with sound.</summary>
+    [HttpPatch("{seasonId:guid}/settings")]
+    public async Task<ActionResult<SeasonSummaryDto>> Settings(Guid seasonId, SeasonSettingsRequest request, CancellationToken ct) =>
+        Ok(await seasons.UpdateSettingsAsync(UserId, seasonId, request, ct));
 
     [HttpDelete("{seasonId:guid}")]
     public async Task<IActionResult> Delete(Guid seasonId, CancellationToken ct) =>

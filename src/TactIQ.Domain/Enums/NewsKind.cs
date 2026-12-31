@@ -30,5 +30,8 @@ public enum NewsKind
     Achievement = 22,
     Academy = 23,
     MidSeason = 24,
-    PlayerOfTheMonth = 25
+    PlayerOfTheMonth = 25,
+
+    /// <summary>How the manager did in the decisive moments of the week's matches.</summary>
+    DecisiveMoments = 26
 }

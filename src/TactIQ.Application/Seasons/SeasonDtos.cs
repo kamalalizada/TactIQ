@@ -60,7 +60,14 @@ public record SeasonSummaryDto(
     DateTime CreatedAt,
     IReadOnlyList<CompetitionSummaryDto> Competitions,
     /// <summary>The club that dismissed the manager, until he takes another job.</summary>
-    string? SackedBy = null);
+    string? SackedBy = null,
+    /// <summary>Whether the manager plays the decisive moments of his live matches.</summary>
+    bool DecisiveMoments = true,
+    /// <summary>Whether those moments make sound.</summary>
+    bool MomentSounds = true);
+
+/// <summary>The save's settings the manager can change; each one left out stays as it is.</summary>
+public record SeasonSettingsRequest(bool? DecisiveMoments = null, bool? MomentSounds = null);
 
 public record PlayerDto(
     Guid Id,

@@ -150,19 +150,42 @@ public class MatchEngine : IMatchEngine
             var homeHasBall = _random.NextDouble() < homeAttackShare;
             var (attacking, defending) = homeHasBall ? (home, away) : (away, home);
 
-            foreach (var outcome in _attacks.Resolve(attacking, defending, minute, moments))
-            {
-                events.Add(new SimulatedEvent(
-                    minute,
-                    outcome.Type,
-                    outcome.Owner.Team.Id,
-                    outcome.Player?.Id,
-                    outcome.Assist?.Id,
-                    outcome.Description));
-            }
+            events.AddRange(ToEvents(_attacks.Resolve(attacking, defending, minute, moments), minute));
+
+            // A decisive moment ends the minute where it stopped: the rest of it
+            // waits on the manager.
+            if (Waiting(home, away) is not null)
+                break;
         }
 
         return events;
+    }
+
+    private static IEnumerable<SimulatedEvent> ToEvents(IEnumerable<AttackOutcome> outcomes, int minute) =>
+        outcomes.Select(outcome => new SimulatedEvent(
+            minute,
+            outcome.Type,
+            outcome.Owner.Team.Id,
+            outcome.Player?.Id,
+            outcome.Assist?.Id,
+            outcome.Description));
+
+    public MomentView? Waiting(MatchSide home, MatchSide away) =>
+        (home.Moments?.Pending ?? away.Moments?.Pending)?.View();
+
+    public MomentSettled Settle(MatchSide home, MatchSide away, MomentAnswer? answer, List<PlayMoment>? moments = null)
+    {
+        var pending = home.Moments?.Pending ?? away.Moments?.Pending
+                      ?? throw new InvalidOperationException("Gözləyən həlledici an yoxdur.");
+
+        var (outcomes, result) = _attacks.Conclude(pending, answer);
+
+        // The move the page is drawing ends with the strike, and whatever
+        // followed from it: a corner after a save, say.
+        if (moments is not null && pending.Move.Steps is { } steps)
+            moments.Add(new PlayMoment(pending.Minute, pending.Attacking.Team.Id, pending.Move.Lane, steps));
+
+        return new MomentSettled(ToEvents(outcomes, pending.Minute).ToList(), result);
     }
 
     private List<SimulatedEvent> Strains(MatchSide side, int minute)

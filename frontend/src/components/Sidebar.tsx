@@ -52,6 +52,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     items: [
       { label: 'Karyera', icon: 'career', to: (id) => `/seasons/${id}/career`, needsSeason: true },
       { label: 'Tarix', icon: 'history', to: (id) => `/seasons/${id}/history`, needsSeason: true },
+      { label: 'Ayarlar', icon: 'settings', to: (id) => `/seasons/${id}/settings`, needsSeason: true },
       { label: 'Mövsümlər', icon: 'seasons', to: () => '/', end: true },
     ],
   },

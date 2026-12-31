@@ -103,6 +103,7 @@ public class Newsroom(IAppDbContext db, IStandingsCalculator standings)
             await WriteTeamOfTheWeekAsync(season, week, own, Add, ct);
             await WriteMidSeasonAsync(season, week, own, Add, ct);
             await WritePlayerOfTheMonthAsync(season, week, own, Add, ct);
+            await WriteMomentsAsync(season, week, own, Add, ct);
         }
 
         await WriteAchievementsAsync(season, clubId, promotedNow: false, Add, ct);
@@ -323,6 +324,57 @@ public class Newsroom(IAppDbContext db, IStandingsCalculator standings)
 
         add(NewsKind.TeamOfTheWeek, $"Həftənin komandası: {league.Name}, {round}. tur", body,
             ours.Count > 0 ? clubId : null);
+    }
+
+    /// <summary>
+    /// How the manager did in the decisive moments of the week's matches, in one
+    /// line; a shoot-out he won gets a word of its own.
+    /// </summary>
+    private async Task WriteMomentsAsync(
+        Season season, int week, Guid clubId, Action<NewsKind, string, string?, Guid?> add, CancellationToken ct)
+    {
+        var matches = await db.Matches
+            .AsNoTracking()
+            .Where(m => m.Competition.SeasonId == season.Id && m.WeekNumber == week && m.IsPlayed
+                        && m.StatisticsJson != null && (m.HomeTeamId == clubId || m.AwayTeamId == clubId))
+            .Select(m => new
+            {
+                Source = new Live.MomentSource(
+                    m.Id, m.WeekNumber, m.Day, m.HomeTeamId, m.HomeTeam.Name, m.AwayTeam.Name, m.StatisticsJson),
+                m.HomePenalties,
+                m.AwayPenalties
+            })
+            .ToListAsync(ct);
+
+        var record = Live.MomentRecord.Of(clubId, matches.Select(m => m.Source));
+        if (record.Matches == 0)
+            return;
+
+        var parts = new List<string>();
+        if (record.Taken > 0)
+            parts.Add($"{record.Taken} zərbədən {record.Scored}-i qol oldu");
+        if (record.Faced > 0)
+            parts.Add($"rəqibin {record.Faced} penaltisindən {record.Saved}-i qapıdan kənarda qaldı");
+
+        var headline = record.Taken > 0
+            ? $"Menecer {record.Taken} həlledici andan {record.Scored}-ni qola çevirdi"
+            : $"Menecer rəqibin {record.Faced} penaltisindən {record.Saved}-ni dayandırdı";
+        var body = $"Bu həftə həlledici anlarda {string.Join(", ", parts)}.";
+
+        var shootout = matches.FirstOrDefault(m => m.HomePenalties is not null && m.AwayPenalties is not null
+            && record.ByMatch.Any(r => r.MatchId == m.Source.MatchId));
+        if (shootout is not null)
+        {
+            var home = shootout.Source.HomeTeamId == clubId;
+            var ours = home ? shootout.HomePenalties!.Value : shootout.AwayPenalties!.Value;
+            var theirs = home ? shootout.AwayPenalties!.Value : shootout.HomePenalties!.Value;
+            var opponent = home ? shootout.Source.AwayName : shootout.Source.HomeName;
+            body += ours > theirs
+                ? $" {opponent} ilə penalti seriyası {ours}–{theirs} qazanıldı."
+                : $" {opponent} ilə penalti seriyası {ours}–{theirs} uduzuldu.";
+        }
+
+        add(NewsKind.DecisiveMoments, headline, body, clubId);
     }
 
     /// <summary>The club's first half, the week its league plays the round that halves it.</summary>

@@ -90,9 +90,56 @@ public partial class AttackResolver
         }
 
         var onTarget = Math.Clamp(EngineConstants.OnTargetBase + EngineConstants.OnTargetSkill * skill, xg + 0.05, 0.92);
-        var roll = random.NextDouble();
 
-        if (roll < xg)
+        // A clear chance for the manager's side in a live match is his to take:
+        // the move stops here and waits for him.
+        if (attacking.Moments is { } moments && moments.WantsShot(xg))
+        {
+            moments.Pending = new PendingMoment
+            {
+                Kind = MomentKind.Shot,
+                Minute = move.Minute,
+                Attacking = attacking,
+                Defending = defending,
+                Shooter = shooter,
+                Creator = creator,
+                Keeper = keeper,
+                ShotKind = kind,
+                Chance = xg,
+                ReportedXg = reportedXg,
+                OnTarget = onTarget,
+                FromSetPiece = fromSetPiece,
+                Move = move,
+                OutcomesBefore = move.Outcomes.Count
+            };
+            return;
+        }
+
+        var roll = random.NextDouble();
+        var outcome = roll < xg
+            ? ShotOutcome.Goal
+            : roll < onTarget && keeper is not null ? ShotOutcome.Saved : ShotOutcome.Wide;
+
+        Land(attacking, defending, shooter, creator, keeper, kind, reportedXg, fromSetPiece, move, outcome);
+    }
+
+    /// <summary>What a shot that was struck comes to: a goal, a save or a miss.</summary>
+    private void Land(
+        MatchSide attacking,
+        MatchSide defending,
+        MatchPlayer shooter,
+        MatchPlayer? creator,
+        MatchPlayer? keeper,
+        ShotKind kind,
+        double reportedXg,
+        bool fromSetPiece,
+        Move move,
+        ShotOutcome outcome)
+    {
+        if (outcome == ShotOutcome.Saved && keeper is null)
+            outcome = ShotOutcome.Wide;
+
+        if (outcome == ShotOutcome.Goal)
         {
             shooter.Stats.ShotsOnTarget++;
             attacking.Stats.ShotsOnTarget++;
@@ -112,7 +159,7 @@ public partial class AttackResolver
             };
             move.Add(new AttackOutcome(MatchEventType.Goal, shooter, creator, line, attacking));
         }
-        else if (roll < onTarget && keeper is not null)
+        else if (outcome == ShotOutcome.Saved && keeper is not null)
         {
             shooter.Stats.ShotsOnTarget++;
             attacking.Stats.ShotsOnTarget++;

@@ -11,6 +11,9 @@ public interface ISeasonService
 
     Task<SeasonSummaryDto?> GetAsync(string userId, Guid seasonId, CancellationToken ct = default);
 
+    /// <summary>Changes the save's own settings: decisive moments and their sound.</summary>
+    Task<SeasonSummaryDto> UpdateSettingsAsync(string userId, Guid seasonId, SeasonSettingsRequest request, CancellationToken ct = default);
+
     Task<IReadOnlyList<TeamDto>> GetTeamsAsync(string userId, Guid seasonId, string? country, CancellationToken ct = default);
 
     /// <summary>
@@ -74,6 +77,9 @@ public interface ISeasonService
         CancellationToken ct = default);
 
     Task<LeagueStatisticsDto> GetStatisticsAsync(string userId, Guid seasonId, Guid? competitionId, CancellationToken ct = default);
+
+    /// <summary>The manager's decisive moments this season, match by match.</summary>
+    Task<Live.MomentRecordDto> GetMomentRecordAsync(string userId, Guid seasonId, CancellationToken ct = default);
 
     Task<HeadToHeadSummary> GetHeadToHeadAsync(string userId, Guid seasonId, Guid teamAId, Guid teamBId, CancellationToken ct = default);
 

@@ -72,4 +72,12 @@ public record MatchStatistics(
     TeamStatLine Home,
     TeamStatLine Away,
     IReadOnlyList<PlayerStatLine> Players,
-    Guid? PlayerOfTheMatchId);
+    Guid? PlayerOfTheMatchId,
+    /// <summary>The manager's decisive moments, for a match he played live with them on.</summary>
+    MomentTally? Moments = null);
+
+/// <summary>
+/// How the manager did in one match's decisive moments: the strikes he took and
+/// scored, the kicks against him he faced and kept out. A shoot-out's kicks count.
+/// </summary>
+public record MomentTally(Guid TeamId, int Taken, int Scored, int Faced, int Saved);

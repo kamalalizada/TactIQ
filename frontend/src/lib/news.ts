@@ -28,6 +28,7 @@ export const NEWS_STYLE: Record<NewsKind, { icon: string; tone: string; label: s
   [NewsKind.Academy]: { icon: '✚', tone: 'text-accent', label: 'Akademiya' },
   [NewsKind.MidSeason]: { icon: '◐', tone: 'text-accent', label: 'Mövsümün yarısı' },
   [NewsKind.PlayerOfTheMonth]: { icon: '★', tone: 'text-win', label: 'Ayın oyunçusu' },
+  [NewsKind.DecisiveMoments]: { icon: '◎', tone: 'text-accent', label: 'Həlledici anlar' },
 }
 
 /** When an item happened, as the feed groups it: "1. il, 12. həftə" or "2. ilin yayı". */
@@ -59,6 +60,7 @@ export function newsLink(seasonId: string, kind: NewsKind): string | null {
       return `/seasons/${seasonId}/club`
     case NewsKind.TeamOfTheWeek:
     case NewsKind.PlayerOfTheMonth:
+    case NewsKind.DecisiveMoments:
       return `/seasons/${seasonId}/statistics`
     case NewsKind.Promotion:
     case NewsKind.MidSeason:

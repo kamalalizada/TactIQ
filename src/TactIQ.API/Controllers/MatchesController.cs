@@ -50,6 +50,16 @@ public class MatchesController(ILiveMatchService live, IMatchDetailService detai
     public ActionResult<LiveStateDto> Talk(Guid matchId, HalfTimeTalkRequest request) =>
         Ok(live.TalkAtHalfTime(UserId, matchId, request.Tone));
 
+    /// <summary>The manager's strike or dive at a decisive moment; only while the match stands at one.</summary>
+    [HttpPost("{matchId:guid}/moment")]
+    public async Task<ActionResult<LiveStateDto>> Moment(Guid matchId, MomentAnswerRequest request) =>
+        Ok(await live.AnswerMomentAsync(UserId, matchId, request));
+
+    /// <summary>The manager's order of penalty takers, while the match stands before its shoot-out.</summary>
+    [HttpPost("{matchId:guid}/shootout-order")]
+    public ActionResult<LiveStateDto> ShootoutOrder(Guid matchId, ShootoutOrderRequest request) =>
+        Ok(live.SetShootoutOrder(UserId, matchId, request));
+
     /// <summary>Skips the remaining minutes and settles the match immediately.</summary>
     [HttpPost("{matchId:guid}/finish")]
     public async Task<ActionResult<LiveStateDto>> Finish(Guid matchId, CancellationToken ct) =>

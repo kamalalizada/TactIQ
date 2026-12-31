@@ -6,6 +6,7 @@ import { auth, ensureSignedIn } from '@/lib/auth'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { HistoryPage } from '@/pages/HistoryPage'
 import { OpponentPage } from '@/pages/OpponentPage'
+import { SettingsPage } from '@/pages/SettingsPage'
 import { LeaguesPage } from '@/pages/LeaguesPage'
 import { LeagueTablePage } from '@/pages/LeagueTablePage'
 import { LoginPage } from '@/pages/LoginPage'
@@ -91,6 +92,7 @@ export default function App() {
         <Route path="/seasons/:seasonId/career" element={<CareerPage />} />
         <Route path="/seasons/:seasonId/history" element={<HistoryPage />} />
         <Route path="/seasons/:seasonId/opponent" element={<OpponentPage />} />
+        <Route path="/seasons/:seasonId/settings" element={<SettingsPage />} />
         <Route path="/seasons/:seasonId/transfers" element={<TransferMarketPage />} />
         <Route
           path="/seasons/:seasonId/transfers/offers"

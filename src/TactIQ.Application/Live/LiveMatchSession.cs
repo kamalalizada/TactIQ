@@ -17,6 +17,9 @@ public class LiveMatchSession
     private readonly IMatchEngine _engine;
     private readonly MatchSide _home;
     private readonly MatchSide _away;
+    private readonly TieDecider? _tie;
+    private readonly Random _random;
+    private Shootout? _shootout;
 
     public LiveMatchSession(
         Match match,
@@ -24,7 +27,10 @@ public class LiveMatchSession
         TacticalStyle style,
         string formation,
         int speedMultiplier,
-        IMatchEngine engine)
+        IMatchEngine engine,
+        bool decisiveMoments = false,
+        TieDecider? tie = null,
+        Random? random = null)
     {
         MatchId = match.Id;
         CompetitionId = match.CompetitionId;
@@ -46,6 +52,12 @@ public class LiveMatchSession
         // match the player is not in has.
         var (user, opponent) = userIsHome ? (_home, _away) : (_away, _home);
         engine.HandToComputer(opponent, user);
+
+        if (decisiveMoments)
+            user.Moments = new MomentPolicy();
+
+        _tie = tie;
+        _random = random ?? Random.Shared;
     }
 
     public Guid MatchId { get; }
@@ -139,15 +151,132 @@ public class LiveMatchSession
 
         while (Status != LiveMatchStatus.Finished)
         {
-            // Skipping to the end skips the dressing room too.
+            // Skipping to the end skips the dressing room too, and leaves the
+            // decisive moments to the engine.
             lock (_gate)
-                if (Status == LiveMatchStatus.HalfTime)
+                if (Status is LiveMatchStatus.HalfTime or LiveMatchStatus.PenaltyOrder)
                     Status = LiveMatchStatus.Running;
 
-            produced.AddRange(Tick());
+            if (Status == LiveMatchStatus.Moment)
+                produced.AddRange(SettleMoment(null));
+            else
+                produced.AddRange(Tick());
         }
 
         return produced;
+    }
+
+    private MomentView? _moment;
+    private DateTime _momentDeadline;
+    private TimeSpan _momentLeftWhenPaused;
+    private LiveMatchStatus _pausedFrom = LiveMatchStatus.Running;
+    private MomentResult? _lastMoment;
+    private DateTime _holdUntil;
+
+    /// <summary>How long play waits after a moment, for the page to show how it came out.</summary>
+    public static readonly TimeSpan AfterMomentHold = TimeSpan.FromSeconds(3.5);
+
+    private MomentPolicy? Policy => UserSide.Moments;
+
+    /// <summary>The manager's answer to the moment the match stands at.</summary>
+    public bool TryAnswer(MomentAnswer answer, out IReadOnlyList<LiveEventDto> produced, out string error)
+    {
+        lock (_gate)
+        {
+            produced = [];
+            if (Status != LiveMatchStatus.Moment || _moment is null)
+            {
+                error = "Hazırda həlledici an yoxdur.";
+                return false;
+            }
+
+            produced = SettleMoment(answer);
+            error = "";
+            return true;
+        }
+    }
+
+    /// <summary>Whether the moment has waited its ten seconds, and if so lets the game play it.</summary>
+    public bool SettleMomentIfDue(DateTime now, out IReadOnlyList<LiveEventDto> produced)
+    {
+        lock (_gate)
+        {
+            produced = [];
+            if (Status != LiveMatchStatus.Moment || now < _momentDeadline)
+                return false;
+
+            produced = SettleMoment(null);
+            return true;
+        }
+    }
+
+    /// <summary>Whether play is still holding on the last moment's outcome.</summary>
+    public bool IsHolding(DateTime now)
+    {
+        lock (_gate) return now < _holdUntil;
+    }
+
+    private IReadOnlyList<LiveEventDto> SettleMoment(MomentAnswer? answer)
+    {
+        lock (_gate)
+        {
+            if (_shootout is { HasPending: true } shootout)
+            {
+                _lastMoment = shootout.Settle(answer, Policy, _random);
+                Mark(_moment, _lastMoment);
+                _moment = null;
+                _holdUntil = DateTime.UtcNow + AfterMomentHold;
+                Status = shootout.IsOver ? LiveMatchStatus.Finished : LiveMatchStatus.Running;
+                return [];
+            }
+
+            var moments = new List<PlayMoment>();
+            var settled = _engine.Settle(_home, _away, answer, moments);
+
+            var produced = settled.Events
+                .Select(e => new LiveEventDto(e.Minute, e.EventType, e.TeamId, e.Description, e.PlayerId, e.AssistPlayerId))
+                .ToList();
+
+            _events.AddRange(produced);
+            _moments = moments;
+            Mark(_moment, settled.Result);
+            _moment = null;
+            _lastMoment = settled.Result;
+            _holdUntil = DateTime.UtcNow + AfterMomentHold;
+
+            Status = LiveMatchStatus.Running;
+            AfterMinute();
+            return produced;
+        }
+    }
+
+    private readonly List<MomentMark> _marks = [];
+
+    /// <summary>Who each moment the manager played touched, for the squad after the match.</summary>
+    public IReadOnlyList<MomentMark> MomentMarks
+    {
+        get { lock (_gate) return _marks.ToList(); }
+    }
+
+    /// <summary>The manager's moments in this match, for its record; null when they were off.</summary>
+    public MomentTally? MomentTally
+    {
+        get
+        {
+            lock (_gate)
+                return Policy is { } p ? new MomentTally(UserTeamId, p.Taken, p.Scored, p.Faced, p.Saved) : null;
+        }
+    }
+
+    private void Mark(MomentView? view, MomentResult result)
+    {
+        if (view is null || !result.Answered)
+            return;
+
+        var keeping = view.Kind is MomentKind.PenaltyAgainst or MomentKind.ShootoutSave;
+        var playerId = keeping ? view.KeeperId : view.ShooterId;
+        if (playerId is { } id)
+            _marks.Add(new MomentMark(id, keeping ? result.Outcome != ShotOutcome.Goal : result.Outcome == ShotOutcome.Goal));
     }
 
     /// <summary>How long the dressing room waits for the manager at 1x before play goes on without a word.</summary>
@@ -234,6 +363,16 @@ public class LiveMatchSession
             if (Status != LiveMatchStatus.Running)
                 return [];
 
+            // Past ninety minutes the only thing left to play is the next kick.
+            if (_shootout is not null)
+            {
+                _moments = [];
+                _moment = _shootout.NextKick(Minute);
+                _momentDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(MomentRules.SecondsToAnswer);
+                Status = LiveMatchStatus.Moment;
+                return [];
+            }
+
             Minute++;
 
             var moments = new List<PlayMoment>();
@@ -244,27 +383,117 @@ public class LiveMatchSession
             _events.AddRange(produced);
             _moments = moments;
 
-            if (Minute >= EngineConstants.RegularTimeMinutes)
+            // A decisive moment holds the minute open until the manager plays it.
+            if (_engine.Waiting(_home, _away) is { } moment)
             {
-                Status = LiveMatchStatus.Finished;
-                Statistics = _engine.FinalWhistle(_home, _away);
-            }
-            else if (Minute == HalfTimeTalk.Minute)
-            {
-                Status = LiveMatchStatus.HalfTime;
-                _halfTimeAt = DateTime.UtcNow;
+                _moment = moment;
+                _momentDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(MomentRules.SecondsToAnswer);
+                Status = LiveMatchStatus.Moment;
+                return produced;
             }
 
+            AfterMinute();
             return produced;
         }
     }
 
+    /// <summary>The whistle at the end of a minute: half-time or full time.</summary>
+    private void AfterMinute()
+    {
+        if (Minute >= EngineConstants.RegularTimeMinutes)
+        {
+            Statistics = _engine.FinalWhistle(_home, _away);
+
+            // A tie level after its deciding match goes to penalties here, in
+            // front of the manager, when he plays the moments; otherwise the
+            // cup takes them after the round as before.
+            if (NeedsShootout())
+            {
+                _shootout = new Shootout(_home, _away, UserIsHome);
+                Policy!.InShootout = true;
+                _momentDeadline = DateTime.UtcNow + Shootout.OrderWait;
+                Status = LiveMatchStatus.PenaltyOrder;
+            }
+            else
+                Status = LiveMatchStatus.Finished;
+        }
+        else if (Minute == HalfTimeTalk.Minute)
+        {
+            Status = LiveMatchStatus.HalfTime;
+            _halfTimeAt = DateTime.UtcNow;
+        }
+    }
+
+    /// <summary>
+    /// Whether the final whistle leaves a tie level that this match decides,
+    /// with the manager playing the moments.
+    /// </summary>
+    private bool NeedsShootout() =>
+        _tie is { } tie
+        && Policy is not null
+        && tie.HomeEarlier + _home.Goals == tie.AwayEarlier + _away.Goals;
+
+    /// <summary>The shoot-out's score, once there has been one: for the match's record.</summary>
+    public (int Home, int Away)? ShootoutScore
+    {
+        get
+        {
+            lock (_gate)
+                return _shootout is { IsOver: true } s ? (s.HomeScore, s.AwayScore) : null;
+        }
+    }
+
+    /// <summary>The manager's order of penalty takers, while he is still choosing it.</summary>
+    public bool TrySetShootoutOrder(IReadOnlyList<Guid> playerIds, out string error)
+    {
+        lock (_gate)
+        {
+            if (_shootout is null || Status is not (LiveMatchStatus.PenaltyOrder or LiveMatchStatus.Paused)
+                || (Status == LiveMatchStatus.Paused && _pausedFrom != LiveMatchStatus.PenaltyOrder))
+            {
+                error = "Penalti vuranlarının sırası yalnız seriyadan əvvəl seçilir.";
+                return false;
+            }
+
+            if (!_shootout.TrySetOrder(playerIds, out error))
+                return false;
+
+            // Set while paused, the kicks start when he resumes.
+            if (Status == LiveMatchStatus.Paused)
+                _pausedFrom = LiveMatchStatus.Running;
+            else
+                Status = LiveMatchStatus.Running;
+            return true;
+        }
+    }
+
+    /// <summary>Whether the twenty seconds for the order have gone, and if so starts with the suggested one.</summary>
+    public bool StartShootoutIfDue(DateTime now)
+    {
+        lock (_gate)
+        {
+            if (Status != LiveMatchStatus.PenaltyOrder || now < _momentDeadline)
+                return false;
+
+            Status = LiveMatchStatus.Running;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Stops play. At a decisive moment the clock on it stops too, and picks up
+    /// where it left off.
+    /// </summary>
     public void Pause()
     {
         lock (_gate)
         {
-            if (Status == LiveMatchStatus.Running)
+            if (Status is LiveMatchStatus.Running or LiveMatchStatus.Moment or LiveMatchStatus.PenaltyOrder)
             {
+                if (Status is LiveMatchStatus.Moment or LiveMatchStatus.PenaltyOrder)
+                    _momentLeftWhenPaused = _momentDeadline - DateTime.UtcNow;
+
+                _pausedFrom = Status;
                 Status = LiveMatchStatus.Paused;
                 _pausedAt = DateTime.UtcNow;
             }
@@ -275,8 +504,12 @@ public class LiveMatchSession
     {
         lock (_gate)
         {
-            if (Status == LiveMatchStatus.Paused)
-                Status = LiveMatchStatus.Running;
+            if (Status != LiveMatchStatus.Paused)
+                return;
+
+            Status = _pausedFrom;
+            if (Status is LiveMatchStatus.Moment or LiveMatchStatus.PenaltyOrder)
+                _momentDeadline = DateTime.UtcNow + _momentLeftWhenPaused;
         }
     }
 
@@ -375,7 +608,26 @@ public class LiveMatchSession
                 _talk,
                 _talkPercent,
                 HomeTeam.LogoUrl,
-                AwayTeam.LogoUrl);
+                AwayTeam.LogoUrl,
+                _moment,
+                _moment is null ? null : SecondsLeft(),
+                _lastMoment,
+                Policy is not null,
+                Policy?.Taken ?? 0,
+                Policy?.Scored ?? 0,
+                Policy?.Faced ?? 0,
+                Policy?.Saved ?? 0,
+                _shootout?.Snapshot(ChoosingOrder, ChoosingOrder ? SecondsLeft() : null));
         }
     }
+
+    private bool ChoosingOrder =>
+        Status == LiveMatchStatus.PenaltyOrder
+        || (Status == LiveMatchStatus.Paused && _pausedFrom == LiveMatchStatus.PenaltyOrder);
+
+    /// <summary>Seconds left on the clock the match stands at; still while paused.</summary>
+    private double SecondsLeft() =>
+        Math.Max(0, Math.Round((Status == LiveMatchStatus.Paused
+            ? _momentLeftWhenPaused
+            : _momentDeadline - DateTime.UtcNow).TotalSeconds, 1));
 }

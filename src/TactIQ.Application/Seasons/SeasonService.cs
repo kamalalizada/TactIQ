@@ -169,6 +169,20 @@ public class SeasonService(
         return season is null ? null : await BuildSummaryAsync(season, ct);
     }
 
+    public async Task<SeasonSummaryDto> UpdateSettingsAsync(
+        string userId, Guid seasonId, SeasonSettingsRequest request, CancellationToken ct = default)
+    {
+        var season = await EnsureSeasonAsync(userId, seasonId, tracked: true, ct);
+
+        if (request.DecisiveMoments is { } moments)
+            season.DecisiveMoments = moments;
+        if (request.MomentSounds is { } sounds)
+            season.MomentSounds = sounds;
+
+        await db.SaveChangesAsync(ct);
+        return (await GetAsync(userId, seasonId, ct))!;
+    }
+
     public async Task<SeasonSummaryDto> SetUserTeamAsync(
         string userId,
         Guid seasonId,
@@ -820,6 +834,23 @@ public class SeasonService(
                     p.TeamId == season.UserTeamId,
                     !lens.Knows(p, p.Team)))
                 .ToList());
+    }
+
+    public async Task<Live.MomentRecordDto> GetMomentRecordAsync(string userId, Guid seasonId, CancellationToken ct = default)
+    {
+        var season = await EnsureSeasonAsync(userId, seasonId, tracked: false, ct);
+        if (season.UserTeamId is not { } club)
+            return Live.MomentRecord.Of(Guid.Empty, []);
+
+        var matches = await db.Matches
+            .AsNoTracking()
+            .Where(m => m.Competition.SeasonId == seasonId && m.IsPlayed && m.StatisticsJson != null
+                        && (m.HomeTeamId == club || m.AwayTeamId == club))
+            .Select(m => new Live.MomentSource(
+                m.Id, m.WeekNumber, m.Day, m.HomeTeamId, m.HomeTeam.Name, m.AwayTeam.Name, m.StatisticsJson))
+            .ToListAsync(ct);
+
+        return Live.MomentRecord.Of(club, matches);
     }
 
     public async Task<LeagueStatisticsDto> GetStatisticsAsync(string userId, Guid seasonId, Guid? competitionId, CancellationToken ct = default)

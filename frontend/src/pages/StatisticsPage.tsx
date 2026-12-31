@@ -6,6 +6,7 @@ import { seasonApi } from '@/api/endpoints'
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { PlayerLink } from '@/components/PlayerLink'
 import { Shell } from '@/components/Shell'
+import { MomentStatsPanel } from '@/components/moments/MomentStatsPanel'
 import { EmptyNote, ErrorNote, Spinner } from '@/components/States'
 import { PositionBadge } from '@/components/ui/Badge'
 import { isClubLeague } from '@/lib/leagues'
@@ -52,6 +53,7 @@ export function StatisticsPage() {
   const { seasonId = '' } = useParams()
   const [tab, setTab] = useState<Tab>('scorers')
   const [pickedId, setPickedId] = useState<string | null>(null)
+  const [showMoments, setShowMoments] = useState(false)
 
   const season = useQuery({
     queryKey: ['season', seasonId],
@@ -118,6 +120,20 @@ export function StatisticsPage() {
           )}
         </div>
 
+        <div className="flex flex-wrap items-center gap-3">
+        {season.data?.userTeamId && (
+          <button
+            type="button"
+            aria-pressed={showMoments}
+            onClick={() => setShowMoments((v) => !v)}
+            className={`rounded-md border px-3 py-2 text-sm font-semibold transition-colors ${
+              showMoments ? 'border-accent bg-accent/10 text-ink' : 'border-line text-muted hover:text-ink'
+            }`}
+          >
+            Əlavə statistika
+          </button>
+        )}
+
         {offered.length > 1 && selected && (
           <select
             aria-label="Turnir seç"
@@ -136,7 +152,10 @@ export function StatisticsPage() {
             ))}
           </select>
         )}
+        </div>
       </header>
+
+      {showMoments && <MomentStatsPanel seasonId={seasonId} />}
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile label="Oynanılan matç" value={data.matchesPlayed} />

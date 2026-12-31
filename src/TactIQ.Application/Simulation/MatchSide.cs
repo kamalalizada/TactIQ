@@ -49,6 +49,12 @@ public class MatchSide
     /// or the computer for every other club.</summary>
     public AiManager? Manager { get; set; }
 
+    /// <summary>
+    /// The manager's decisive moments, on his side of a live match only: a
+    /// clear chance or a penalty stops there for him to play.
+    /// </summary>
+    public MomentPolicy? Moments { get; set; }
+
     public TeamStatLine Stats { get; }
 
     public int SubstitutionsUsed { get; private set; }

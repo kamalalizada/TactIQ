@@ -24,6 +24,15 @@ public interface IMatchEngine
     /// <summary>Advances a live match by one minute.</summary>
     IReadOnlyList<SimulatedEvent> PlayMinute(MatchSide home, MatchSide away, int minute, List<PlayMoment>? moments = null);
 
+    /// <summary>The decisive moment the last minute stopped at, if it did.</summary>
+    MomentView? Waiting(MatchSide home, MatchSide away);
+
+    /// <summary>
+    /// Plays the waiting moment with the manager's answer, or as the engine
+    /// would have if <paramref name="answer"/> is null, and finishes the move.
+    /// </summary>
+    MomentSettled Settle(MatchSide home, MatchSide away, MomentAnswer? answer, List<PlayMoment>? moments = null);
+
     /// <summary>Condition, cards and injuries to carry back into the league.</summary>
     IReadOnlyList<PlayerAftermath> Aftermath(MatchSide side);
 

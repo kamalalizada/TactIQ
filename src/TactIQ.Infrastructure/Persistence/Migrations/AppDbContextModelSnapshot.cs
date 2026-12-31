@@ -649,6 +649,9 @@ namespace TactIQ.Infrastructure.Persistence.Migrations
                     b.Property<int>("CurrentWeek")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("DecisiveMoments")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("GameMode")
                         .HasColumnType("integer");
 
@@ -661,6 +664,9 @@ namespace TactIQ.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("ManagerSpellsJson")
                         .HasColumnType("text");
+
+                    b.Property<bool>("MomentSounds")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()

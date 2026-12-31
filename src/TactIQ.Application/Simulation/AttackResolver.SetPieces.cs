@@ -107,6 +107,14 @@ public partial class AttackResolver
             .DefaultIfEmpty(1.0)
             .Average();
 
+    /// <summary>How likely a penalty is to go in, from the taker's shooting and the keeper's handling.</summary>
+    public static double PenaltyChance(MatchPlayer taker, MatchPlayer? keeper) =>
+        Math.Clamp(
+            EngineConstants.PenaltyConversion
+                + EngineConstants.PenaltyTakerWeight * (taker.Shooting - 75) / 100.0
+                - EngineConstants.PenaltyKeeperWeight * ((keeper?.Goalkeeping ?? 30) - 75) / 100.0,
+            0.55, 0.93);
+
     private void Penalty(MatchSide attacking, MatchSide defending, MatchPlayer offender, Move move)
     {
         var taker = PenaltyTaker(attacking);
@@ -118,20 +126,63 @@ public partial class AttackResolver
         move.Add(new AttackOutcome(MatchEventType.Penalty, offender, null, say.PenaltyAwarded(offender), attacking));
 
         var keeper = defending.Keeper;
-        var keeperQuality = keeper?.Goalkeeping ?? 30;
-        var chance = Math.Clamp(
-            EngineConstants.PenaltyConversion
-                + EngineConstants.PenaltyTakerWeight * (taker.Shooting - 75) / 100.0
-                - EngineConstants.PenaltyKeeperWeight * (keeperQuality - 75) / 100.0,
-            0.55, 0.93);
+        var chance = PenaltyChance(taker, keeper);
 
         taker.Stats.Shots++;
         attacking.Stats.Shots++;
         taker.Stats.Xg += chance;
         attacking.Stats.Xg += chance;
 
+        // In the manager's live match a penalty is his: he takes his side's and
+        // keeps goal for the other's.
+        var kind = attacking.Moments?.WantsPenalty() == true ? MomentKind.Penalty
+            : defending.Moments?.WantsPenalty() == true ? MomentKind.PenaltyAgainst
+            : (MomentKind?)null;
+
+        if (kind is { } moment)
+        {
+            (moment == MomentKind.Penalty ? attacking : defending).Moments!.Pending = new PendingMoment
+            {
+                Kind = moment,
+                Minute = move.Minute,
+                Attacking = attacking,
+                Defending = defending,
+                Shooter = taker,
+                Keeper = keeper,
+                ShotKind = ShotKind.Penalty,
+                Chance = chance,
+                ReportedXg = chance,
+                Move = move,
+                OutcomesBefore = move.Outcomes.Count
+            };
+            return;
+        }
+
         var roll = random.NextDouble();
         if (roll < chance)
+        {
+            LandPenalty(attacking, defending, taker, keeper, chance, move, ShotOutcome.Goal);
+            return;
+        }
+
+        // Most misses are saves; the rest go wide or over.
+        LandPenalty(attacking, defending, taker, keeper, chance, move,
+            keeper is not null && random.NextDouble() < 0.7 ? ShotOutcome.Saved : ShotOutcome.Wide);
+    }
+
+    private void LandPenalty(
+        MatchSide attacking,
+        MatchSide defending,
+        MatchPlayer taker,
+        MatchPlayer? keeper,
+        double chance,
+        Move move,
+        ShotOutcome outcome)
+    {
+        if (outcome == ShotOutcome.Saved && keeper is null)
+            outcome = ShotOutcome.Wide;
+
+        if (outcome == ShotOutcome.Goal)
         {
             taker.Stats.ShotsOnTarget++;
             attacking.Stats.ShotsOnTarget++;
@@ -147,8 +198,7 @@ public partial class AttackResolver
 
         taker.Stats.PenaltiesMissed++;
 
-        // Most misses are saves; the rest go wide or over.
-        if (keeper is not null && random.NextDouble() < 0.7)
+        if (outcome == ShotOutcome.Saved && keeper is not null)
         {
             taker.Stats.ShotsOnTarget++;
             attacking.Stats.ShotsOnTarget++;

@@ -54,6 +54,12 @@ public sealed record PlayMoment(int Minute, Guid TeamId, Lane Lane, IReadOnlyLis
 /// </summary>
 internal sealed class Move(bool record)
 {
+    /// <summary>The minute it is played in, for a shot the manager is asked to take.</summary>
+    public int Minute { get; init; }
+
+    /// <summary>The channel the move went down.</summary>
+    public Lane Lane { get; set; }
+
     public List<AttackOutcome> Outcomes { get; } = [];
 
     public List<PlayStep>? Steps { get; } = record ? [] : null;

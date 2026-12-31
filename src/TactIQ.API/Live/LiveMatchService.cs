@@ -30,6 +30,9 @@ public class LiveMatchService(
     /// <summary>Extra real milliseconds at 1x after a minute with a goal, a penalty or a big chance.</summary>
     private const int BigMomentPauseMs = 2500;
 
+    /// <summary>How often a match standing at a decisive moment checks whether its time is up.</summary>
+    private const int MomentPollMs = 200;
+
     /// <summary>Every live match ticks in this one process, on a server with very little CPU.</summary>
     private readonly int _maxConcurrent = configuration.GetValue("LiveMatches:MaxConcurrent", 3);
 
@@ -78,7 +81,9 @@ public class LiveMatchService(
         var formation = string.IsNullOrWhiteSpace(userTeam.Formation) ? request.Formation : userTeam.Formation;
 
         var session = new LiveMatchSession(
-            match, userTeamId, request.Style, formation, request.SpeedMultiplier, matchEngine);
+            match, userTeamId, request.Style, formation, request.SpeedMultiplier, matchEngine,
+            decisiveMoments: request.DecisiveMoments ?? season.DecisiveMoments,
+            tie: await TieDeciderAsync(db, match, ct));
 
         lock (StartGate)
         {
@@ -166,6 +171,33 @@ public class LiveMatchService(
         return snapshot;
     }
 
+    public async Task<LiveStateDto> AnswerMomentAsync(string userId, Guid matchId, MomentAnswerRequest request)
+    {
+        var session = RequireSession(matchId, userId);
+
+        if (!session.TryAnswer(request.ToAnswer(), out var produced, out var error))
+            throw new InvalidOperationException(error);
+
+        var snapshot = session.Snapshot();
+        await BroadcastAsync(matchId, "MomentSettled", snapshot);
+        foreach (var e in produced)
+            await BroadcastAsync(matchId, "MatchEvent", e);
+
+        return snapshot;
+    }
+
+    public LiveStateDto SetShootoutOrder(string userId, Guid matchId, ShootoutOrderRequest request)
+    {
+        var session = RequireSession(matchId, userId);
+
+        if (!session.TrySetShootoutOrder(request.PlayerIds ?? [], out var error))
+            throw new InvalidOperationException(error);
+
+        var snapshot = session.Snapshot();
+        _ = BroadcastAsync(matchId, "StatusChanged", snapshot);
+        return snapshot;
+    }
+
     public async Task<LiveStateDto> FinishNowAsync(string userId, Guid matchId, CancellationToken ct = default)
     {
         var session = RequireSession(matchId, userId);
@@ -203,7 +235,12 @@ public class LiveMatchService(
                 while (!cts.Token.IsCancellationRequested && session.Status != LiveMatchStatus.Finished)
                 {
                     // Re-read the speed each tick so 1x/2x/4x switches apply at once.
-                    await Task.Delay(TimeSpan.FromMilliseconds(BaseTickIntervalMs / (double)session.SpeedMultiplier), cts.Token);
+                    // A decisive moment is watched more closely, so its ten
+                    // seconds run out on time.
+                    var wait = session.Status is LiveMatchStatus.Moment or LiveMatchStatus.PenaltyOrder
+                        ? MomentPollMs
+                        : BaseTickIntervalMs / (double)session.SpeedMultiplier;
+                    await Task.Delay(TimeSpan.FromMilliseconds(wait), cts.Token);
 
                     if (session.Status == LiveMatchStatus.Finished)
                         break;
@@ -213,6 +250,33 @@ public class LiveMatchService(
 
                     if (session.Status == LiveMatchStatus.Paused)
                         continue;
+
+                    // The manager has ten seconds; then the game plays it for him.
+                    if (session.Status == LiveMatchStatus.Moment)
+                    {
+                        if (session.SettleMomentIfDue(DateTime.UtcNow, out var settled))
+                        {
+                            await BroadcastAsync(session.MatchId, "MomentSettled", session.Snapshot());
+                            foreach (var e in settled)
+                                await BroadcastAsync(session.MatchId, "MatchEvent", e);
+                        }
+                        continue;
+                    }
+
+                    // Twenty seconds to set the order of takers, then the suggested one.
+                    if (session.Status == LiveMatchStatus.PenaltyOrder)
+                    {
+                        if (session.StartShootoutIfDue(DateTime.UtcNow))
+                            await BroadcastAsync(session.MatchId, "StatusChanged", session.Snapshot());
+                        continue;
+                    }
+
+                    // The page is still showing how the last moment came out.
+                    if (session.IsHolding(DateTime.UtcNow))
+                        continue;
+
+                    if (session.Status == LiveMatchStatus.Finished)
+                        break;
 
                     // The dressing room: wait for the manager's talk, then go
                     // on without one if it does not come.
@@ -270,7 +334,19 @@ public class LiveMatchService(
         match.HomeGoals = session.HomeGoals;
         match.AwayGoals = session.AwayGoals;
         match.IsPlayed = true;
-        match.StatisticsJson = MatchStatisticsStore.Write(session.Statistics);
+        // The manager's moments go with the match's numbers, for his season's record.
+        match.StatisticsJson = MatchStatisticsStore.Write(
+            session.Statistics is { } statistics && session.MomentTally is { } tally
+                ? statistics with { Moments = tally }
+                : session.Statistics);
+
+        // A shoot-out played in front of the manager is the tie's, and the
+        // cup does not take another after the round.
+        if (session.ShootoutScore is { } shootout)
+        {
+            match.HomePenalties = shootout.Home;
+            match.AwayPenalties = shootout.Away;
+        }
 
         foreach (var e in session.Events)
         {
@@ -286,6 +362,10 @@ public class LiveMatchService(
         }
 
         SquadAftermath.Apply(match, session.Aftermath);
+
+        // After the match's own aftermath, so its form is the one nudged.
+        var squad = match.HomeTeamId == session.UserTeamId ? match.HomeTeam.Players : match.AwayTeam.Players;
+        MomentAftermath.Apply(squad, session.MomentMarks);
 
         // A match the manager played out himself earns what any other does.
         SeasonService.PayResult(match);
@@ -326,6 +406,29 @@ public class LiveMatchService(
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// For the match that decides a cup tie, what its earlier legs left it at;
+    /// null for any other match.
+    /// </summary>
+    private static async Task<TieDecider?> TieDeciderAsync(IAppDbContext db, Match match, CancellationToken ct)
+    {
+        if (match.TieId is not { } tieId)
+            return null;
+
+        var legs = await db.Matches
+            .Where(m => m.TieId == tieId)
+            .Select(m => new { m.Id, m.Leg, m.HomeTeamId, m.HomeGoals, m.AwayGoals, m.IsPlayed })
+            .ToListAsync(ct);
+
+        if ((match.Leg ?? 1) < legs.Max(l => l.Leg ?? 1))
+            return null;
+
+        var earlier = legs.Where(l => l.Id != match.Id && l.IsPlayed).ToList();
+        return new TieDecider(
+            earlier.Sum(l => l.HomeTeamId == match.HomeTeamId ? l.HomeGoals : l.AwayGoals),
+            earlier.Sum(l => l.HomeTeamId == match.HomeTeamId ? l.AwayGoals : l.HomeGoals));
     }
 
     private static async Task<Match> LoadMatchAsync(IAppDbContext db, Guid matchId, CancellationToken ct) =>

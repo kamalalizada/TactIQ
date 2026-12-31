@@ -75,6 +75,13 @@ export function MatchDetailPage() {
             xG {d.homeStats!.xg.toFixed(2)} – {d.awayStats!.xg.toFixed(2)}
           </p>
         )}
+        {d.moments && d.moments.taken + d.moments.faced > 0 && (
+          <p className="mt-2 text-center text-xs text-muted">
+            Həlledici anlar: {d.moments.taken > 0 && `${d.moments.scored}/${d.moments.taken} zərbə qol oldu`}
+            {d.moments.taken > 0 && d.moments.faced > 0 && ' · '}
+            {d.moments.faced > 0 && `${d.moments.saved}/${d.moments.faced} penalti dayandırıldı`}
+          </p>
+        )}
         {best && (
           <p className="mt-3 text-center text-sm">
             <span className="text-muted">Matçın oyunçusu: </span>

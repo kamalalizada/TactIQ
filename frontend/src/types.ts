@@ -66,7 +66,16 @@ export const MatchEventType = {
 } as const
 export type MatchEventType = (typeof MatchEventType)[keyof typeof MatchEventType]
 
-export const LiveMatchStatus = { Running: 0, Paused: 1, Finished: 2, HalfTime: 3 } as const
+export const LiveMatchStatus = {
+  Running: 0,
+  Paused: 1,
+  Finished: 2,
+  HalfTime: 3,
+  /** Stopped at a decisive moment, waiting for the manager to play it. */
+  Moment: 4,
+  /** Level after ninety minutes of a tie: the manager sets his order of takers. */
+  PenaltyOrder: 5,
+} as const
 export type LiveMatchStatus = (typeof LiveMatchStatus)[keyof typeof LiveMatchStatus]
 
 /** Mirrors Domain/Enums/CupRound.cs. Stored as numbers: new rounds go at the end. */
@@ -160,6 +169,11 @@ export interface CompetitionSummary {
   zones?: LeagueZones | null
 }
 
+export interface SeasonSettingsRequest {
+  decisiveMoments?: boolean
+  momentSounds?: boolean
+}
+
 /** How many places at each end of a league table lead somewhere; zero where none. */
 export interface LeagueZones {
   championsLeague: number
@@ -182,6 +196,85 @@ export interface SeasonSummary {
   competitions: CompetitionSummary[]
   /** The club that dismissed the manager, until he takes another job. */
   sackedBy?: string | null
+  /** Whether the manager plays the decisive moments of his live matches. */
+  decisiveMoments?: boolean
+  /** Whether those moments make sound. */
+  momentSounds?: boolean
+}
+
+/** Mirrors Simulation/Moments.cs. Not stored. */
+export const MomentKind = { Shot: 0, Penalty: 1, PenaltyAgainst: 2, ShootoutKick: 3, ShootoutSave: 4 } as const
+export type MomentKind = (typeof MomentKind)[keyof typeof MomentKind]
+
+/** Mirrors Simulation/Moments.cs: where a keeper dives and a taker aims. Not stored. */
+export const DiveZone = { TopLeft: 0, BottomLeft: 1, Middle: 2, TopRight: 3, BottomRight: 4 } as const
+export type DiveZone = (typeof DiveZone)[keyof typeof DiveZone]
+
+/** A decisive moment as the page draws it while it waits for the manager. */
+export interface MomentView {
+  id: string
+  kind: MomentKind
+  minute: number
+  shooterId: string
+  shooterName: string
+  shooterNumber: number
+  keeperId?: string | null
+  keeperName?: string | null
+  /** The engine's chance of a goal, 0–1, before his answer. */
+  chance: number
+  /** Where the power bar's sweet spot sits, 0–1. */
+  powerTarget: number
+  /** Half the sweet spot's width. */
+  powerZone: number
+  secondsToAnswer: number
+}
+
+/** How a moment came out. Ball coordinates: x from -1 (left post) to 1, y from 0 (ground) to 1 (bar). */
+export interface MomentResult {
+  id: string
+  kind: MomentKind
+  outcome: ShotOutcome
+  ballX: number
+  ballY: number
+  keeperDive: DiveZone
+  answered: boolean
+  shooterId: string
+  shooterName: string
+}
+
+export interface MomentAnswerRequest {
+  aimX?: number | null
+  aimY?: number | null
+  power?: number | null
+  dive?: DiveZone | null
+}
+
+export interface ShootoutKick {
+  round: number
+  teamId: string
+  playerId: string
+  playerName: string
+  outcome: ShotOutcome
+}
+
+export interface ShootoutTaker {
+  playerId: string
+  name: string
+  shirtNumber: number
+  role: PlayerRole
+  shooting: number
+}
+
+export interface Shootout {
+  homeScore: number
+  awayScore: number
+  kicks: ShootoutKick[]
+  /** The manager's order of takers as it stands. */
+  order: ShootoutTaker[]
+  choosingOrder: boolean
+  orderSecondsLeft?: number | null
+  over: boolean
+  winnerId?: string | null
 }
 
 export interface Player {
@@ -509,6 +602,19 @@ export interface LiveState {
   halfTimeTalkPercent?: number | null
   homeTeamLogoUrl?: string | null
   awayTeamLogoUrl?: string | null
+  /** The decisive moment waiting for the manager, while the match stands at one. */
+  moment?: MomentView | null
+  /** Seconds he has left to play it; still while the match is paused. */
+  momentSecondsLeft?: number | null
+  /** How the last moment came out, for the page to play back. */
+  lastMoment?: MomentResult | null
+  momentsOn?: boolean
+  momentsTaken?: number
+  momentsScored?: number
+  momentsFaced?: number
+  momentsSaved?: number
+  /** The shoot-out, once a level tie has gone to one. */
+  shootout?: Shootout | null
 }
 
 /** A match as the live page first sees it: the save it belongs to, who plays, whether it is over. */
@@ -615,6 +721,40 @@ export interface MatchDetail {
   homePlayers: PlayerMatchRow[]
   awayPlayers: PlayerMatchRow[]
   playerOfTheMatchId: string | null
+  /** The manager's decisive moments in it, when he played it live with them on. */
+  moments?: MomentTally | null
+}
+
+/** How the manager did in one match's decisive moments. A shoot-out's kicks count. */
+export interface MomentTally {
+  teamId: string
+  taken: number
+  scored: number
+  faced: number
+  saved: number
+}
+
+export interface MomentMatch {
+  matchId: string
+  week: number
+  opponent: string
+  home: boolean
+  taken: number
+  scored: number
+  faced: number
+  saved: number
+}
+
+/** The manager's decisive moments over a season. */
+export interface MomentRecord {
+  matches: number
+  taken: number
+  scored: number
+  faced: number
+  saved: number
+  scoredShare: number | null
+  savedShare: number | null
+  byMatch: MomentMatch[]
 }
 
 export interface CreateSeasonRequest {
@@ -627,6 +767,8 @@ export interface StartLiveRequest {
   style: TacticalStyle
   formation: string
   speedMultiplier: number
+  /** Whether this match stops for decisive moments; the save's setting when left out. */
+  decisiveMoments?: boolean | null
 }
 
 export interface TacticsUpdateRequest {
@@ -1549,6 +1691,7 @@ export const NewsKind = {
   Academy: 23,
   MidSeason: 24,
   PlayerOfTheMonth: 25,
+  DecisiveMoments: 26,
 } as const
 export type NewsKind = (typeof NewsKind)[keyof typeof NewsKind]
 

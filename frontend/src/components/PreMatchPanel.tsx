@@ -30,6 +30,8 @@ const TIRED_BELOW = 75
 export interface KickOffChoice {
   style: TacticalStyle
   speedMultiplier: number
+  /** Whether this match stops for the manager's decisive moments. */
+  decisiveMoments: boolean
 }
 
 /**
@@ -46,6 +48,7 @@ export function PreMatchPanel({
   report,
   pending,
   error,
+  momentsByDefault = true,
   onStart,
 }: {
   match: Match
@@ -57,10 +60,13 @@ export function PreMatchPanel({
   report: OpponentReport | undefined
   pending: boolean
   error: unknown
+  /** The save's own setting for decisive moments, which this match starts from. */
+  momentsByDefault?: boolean
   onStart: (choice: KickOffChoice) => void
 }) {
   const [style, setStyle] = useState<TacticalStyle>(TacticalStyle.Balanced)
   const [speed, setSpeed] = useState<number>(1)
+  const [moments, setMoments] = useState<boolean>(momentsByDefault)
 
   const ownIsHome = own ? match.homeTeamId === own.id : true
   const starters = (own?.players ?? [])
@@ -227,6 +233,30 @@ export function PreMatchPanel({
             ))}
           </div>
 
+          <p className="label mt-4">Həlledici anlar</p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {[true, false].map((value) => (
+              <button
+                key={String(value)}
+                type="button"
+                aria-pressed={moments === value}
+                onClick={() => setMoments(value)}
+                className={`rounded-[4px] border px-2 py-2 text-xs font-semibold transition-colors ${
+                  moments === value
+                    ? 'border-accent bg-accent/10 text-ink'
+                    : 'border-line text-muted hover:text-ink'
+                }`}
+              >
+                {value ? 'Açıq' : 'Bağlı'}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-xs text-muted">
+            {moments
+              ? 'Böyük fürsətlərdə və penaltilərdə zərbəni siz vurursunuz, rəqibin penaltisində qapıçını siz idarə edirsiniz.'
+              : 'Bütün zərbələri oyun özü oynayır.'}
+          </p>
+
           <p className="mt-4 text-xs leading-relaxed text-muted">
             Matç dəqiqə-dəqiqə oynanılır. İstənilən an taktikanı dəyişə, oyunçu əvəz edə və sürəti
             tənzimləyə bilərsiniz. Rəqibin skamyasını kompüter idarə edir.
@@ -242,7 +272,7 @@ export function PreMatchPanel({
             type="button"
             className="gradient-btn mt-4 w-full"
             disabled={pending || !own}
-            onClick={() => onStart({ style, speedMultiplier: speed })}
+            onClick={() => onStart({ style, speedMultiplier: speed, decisiveMoments: moments })}
           >
             <Icon name="play" size={14} />
             {pending ? 'Başlayır…' : 'Matçı başlat'}

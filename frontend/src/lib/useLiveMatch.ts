@@ -49,6 +49,7 @@ export function useLiveMatch(matchId: string | null) {
     connection.on('TacticsUpdated', accept)
     connection.on('StatusChanged', accept)
     connection.on('MatchFinished', accept)
+    connection.on('MomentSettled', accept)
     connection.on('MatchEvent', (event: LiveEvent) => {
       if (!cancelled) setLastEvent(event)
     })

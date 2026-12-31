@@ -32,9 +32,10 @@ public partial class AttackResolver(Random random, Commentary say)
     /// <see cref="PlayMoment"/>, for a live match to draw.</param>
     public IReadOnlyList<AttackOutcome> Resolve(MatchSide attacking, MatchSide defending, int minute, List<PlayMoment>? moments)
     {
-        var move = new Move(moments is not null);
+        var move = new Move(moments is not null) { Minute = minute };
 
         var lane = PickLane(attacking);
+        move.Lane = lane;
         attacking.Stats.AttacksByLane[(int)lane]++;
 
         Play(attacking, defending, lane, move);

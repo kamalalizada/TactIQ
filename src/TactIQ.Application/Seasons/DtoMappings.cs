@@ -34,7 +34,9 @@ public static class DtoMappings
         competitions.Count > 0 && competitions.All(c => c.IsFinished),
         season.CreatedAt,
         competitions,
-        season.SackedBy);
+        season.SackedBy,
+        season.DecisiveMoments,
+        season.MomentSounds);
 
     public static PlayerDto ToDto(this Player player) => new(
         player.Id,

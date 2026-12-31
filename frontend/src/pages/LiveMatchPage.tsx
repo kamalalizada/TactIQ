@@ -9,6 +9,8 @@ import { LivePlayersPanel } from '@/components/LivePlayersPanel'
 import { PreMatchPanel, type KickOffChoice } from '@/components/PreMatchPanel'
 import { LaneDuelPanel, MatchStatsPanel } from '@/components/MatchStatsPanel'
 import { LivePitch } from '@/components/LivePitch'
+import { DecisiveMoment } from '@/components/moments/DecisiveMoment'
+import { ShootoutPanel } from '@/components/moments/ShootoutPanel'
 import { Shell } from '@/components/Shell'
 import { ErrorNote, Spinner } from '@/components/States'
 import { SubstitutionModal } from '@/components/SubstitutionModal'
@@ -18,6 +20,7 @@ import { useLiveMatch } from '@/lib/useLiveMatch'
 import {
   LiveMatchStatus,
   type LiveState,
+  type MomentAnswerRequest,
   type TacticsUpdateRequest,
   type TalkTone,
 } from '@/types'
@@ -48,7 +51,8 @@ export function LiveMatchPage() {
   const season = useQuery({
     queryKey: ['season', seasonId],
     queryFn: () => seasonApi.get(seasonId),
-    enabled: preview,
+    // Needed in the match too: it says whether the moments make sound.
+    enabled: Boolean(seasonId),
   })
   const teams = useQuery({
     queryKey: ['teams', seasonId],
@@ -76,6 +80,7 @@ export function LiveMatchPage() {
         style: choice.style,
         formation: '4-4-2',
         speedMultiplier: choice.speedMultiplier,
+        decisiveMoments: choice.decisiveMoments,
       })
     },
     onSuccess: (next) => {
@@ -111,6 +116,16 @@ export function LiveMatchPage() {
 
   const talk = useMutation({
     mutationFn: (tone: TalkTone) => matchApi.talk(matchId, tone),
+    onSuccess: apply,
+  })
+
+  const answer = useMutation({
+    mutationFn: (request: MomentAnswerRequest) => matchApi.answerMoment(matchId, request),
+    onSuccess: apply,
+  })
+
+  const order = useMutation({
+    mutationFn: (playerIds: string[]) => matchApi.shootoutOrder(matchId, playerIds),
     onSuccess: apply,
   })
 
@@ -182,6 +197,7 @@ export function LiveMatchPage() {
           report={report.data?.matchId === matchId ? report.data : undefined}
           pending={start.isPending}
           error={start.error}
+          momentsByDefault={season.data?.decisiveMoments ?? true}
           onStart={(choice) => start.mutate(choice)}
         />
       </Shell>
@@ -202,7 +218,23 @@ export function LiveMatchPage() {
     <Shell>
       <GoalToast event={lastEvent} onDone={clearLastEvent} />
 
+      <DecisiveMoment
+        state={state}
+        sounds={season.data?.momentSounds ?? true}
+        onAnswer={(request) => answer.mutate(request)}
+        onPause={(paused) => pause.mutate(paused)}
+      />
+
       <Scoreboard state={state} connected={connected} />
+
+      <ShootoutPanel state={state} pending={order.isPending} onOrder={(ids) => order.mutate(ids)} />
+
+      {/* An answer that came too late is no error: the game has played the moment and the page shows it. */}
+      {order.isError && (
+        <div className="mt-3">
+          <ErrorNote error={order.error} />
+        </div>
+      )}
 
       {state.status === LiveMatchStatus.HalfTime && (
         <HalfTimeRoom state={state} pending={talk.isPending} onTalk={(tone) => talk.mutate(tone)} />
@@ -385,7 +417,14 @@ function Scoreboard({ state, connected }: { state: LiveState; connected: boolean
             {finished ? 'Matç bitdi' : `${state.minute}′`}
             {state.status === LiveMatchStatus.Paused && ' · fasilə'}
             {state.status === LiveMatchStatus.HalfTime && ' · birinci hissə bitdi'}
+            {state.status === LiveMatchStatus.Moment && ' · həlledici an'}
+            {state.status === LiveMatchStatus.PenaltyOrder && ' · penalti seriyası'}
           </div>
+          {state.shootout && (
+            <div className="mt-0.5 text-xs font-semibold text-muted">
+              Penaltilər: {state.shootout.homeScore}–{state.shootout.awayScore}
+            </div>
+          )}
         </div>
 
         <TeamSide name={state.awayTeamName} logoUrl={state.awayTeamLogoUrl} align="right" />

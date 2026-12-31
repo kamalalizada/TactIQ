@@ -2,6 +2,9 @@ import { api } from './client'
 import type { SetPieceTakers } from '@/components/SetPiecePicker'
 import type {
   MatchHeader,
+  MomentAnswerRequest,
+  MomentRecord,
+  SeasonSettingsRequest,
   TalkTone,
   SponsorDeal,
   StaffRole,
@@ -68,6 +71,11 @@ export const seasonApi = {
   get: (seasonId: string) => api.get<SeasonSummary>(`/seasons/${seasonId}`),
   create: (request: CreateSeasonRequest) => api.post<SeasonSummary>('/seasons', request),
   remove: (seasonId: string) => api.delete<void>(`/seasons/${seasonId}`),
+  /** The save's own settings: decisive moments and their sound. */
+  updateSettings: (seasonId: string, request: SeasonSettingsRequest) =>
+    api.patch<SeasonSummary>(`/seasons/${seasonId}/settings`, request),
+  /** The manager's decisive moments this season. */
+  moments: (seasonId: string) => api.get<MomentRecord>(`/seasons/${seasonId}/moments`),
   teams: (seasonId: string, country?: string) =>
     api.get<Team[]>(
       `/seasons/${seasonId}/teams${country ? `?country=${encodeURIComponent(country)}` : ''}`,
@@ -334,4 +342,10 @@ export const matchApi = {
   talk: (matchId: string, tone: TalkTone) =>
     api.post<LiveState>(`/matches/${matchId}/talk`, { tone }),
   finish: (matchId: string) => api.post<LiveState>(`/matches/${matchId}/finish`),
+  /** The manager's answer to the decisive moment the match stands at. */
+  answerMoment: (matchId: string, answer: MomentAnswerRequest) =>
+    api.post<LiveState>(`/matches/${matchId}/moment`, answer),
+  /** His order of penalty takers before a shoot-out: those named kick first. */
+  shootoutOrder: (matchId: string, playerIds: string[]) =>
+    api.post<LiveState>(`/matches/${matchId}/shootout-order`, { playerIds }),
 }

@@ -108,6 +108,15 @@ public class Season
     /// </summary>
     public Guid? PressMatchId { get; set; }
 
+    /// <summary>
+    /// Whether the manager's live matches stop at decisive moments for him to
+    /// play: a clear chance, a penalty, a shoot-out. On unless he turns it off.
+    /// </summary>
+    public bool DecisiveMoments { get; set; } = true;
+
+    /// <summary>Whether the decisive moments make a sound. A setting, not shown on the match screen.</summary>
+    public bool MomentSounds { get; set; } = true;
+
     public List<Team> Teams { get; set; } = [];
     public List<Competition> Competitions { get; set; } = [];
 
